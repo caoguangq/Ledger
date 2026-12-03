@@ -1,0 +1,102 @@
+import type { Category, DB, TxType } from './types';
+
+export const SCHEMA_VERSION = 1;
+
+const EXPENSE_SEED: [string, string, string, string][] = [
+  ['exp-food', '餐饮', '🍜', '#10B981'],
+  ['exp-transport', '交通', '🚇', '#3B82F6'],
+  ['exp-shopping', '购物', '🛍', '#F59E0B'],
+  ['exp-daily', '日用', '🧴', '#8B5CF6'],
+  ['exp-housing', '居住', '🏠', '#0EA5E9'],
+  ['exp-fun', '娱乐', '🎮', '#EC4899'],
+  ['exp-medical', '医疗', '💊', '#EF4444'],
+  ['exp-education', '教育', '📚', '#6366F1'],
+  ['exp-gift', '人情', '🎁', '#F97316'],
+  ['exp-travel', '旅行', '✈️', '#14B8A6'],
+  ['exp-phone', '通讯', '📱', '#64748B'],
+  ['exp-other', '其他', '⋯', '#94A3B8'],
+];
+
+const INCOME_SEED: [string, string, string, string][] = [
+  ['inc-salary', '工资', '💰', '#059669'],
+  ['inc-bonus', '奖金', '🏆', '#D97706'],
+  ['inc-invest', '理财', '📈', '#0D9488'],
+  ['inc-redpacket', '红包', '🧧', '#DC2626'],
+  ['inc-other', '其他收入', '➕', '#64748B'],
+];
+
+function toCategories(seed: [string, string, string, string][], type: TxType): Category[] {
+  return seed.map(([id, name, icon, color], i) => ({
+    id,
+    name,
+    icon,
+    color,
+    type,
+    sort_order: i + 1,
+    is_builtin: 1,
+  }));
+}
+
+export const EXPENSE_CATEGORIES: Category[] = toCategories(EXPENSE_SEED, 'expense');
+export const INCOME_CATEGORIES: Category[] = toCategories(INCOME_SEED, 'income');
+export const ALL_CATEGORIES: Category[] = [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES];
+
+/** 写入种子分类（不清空已有数据），供首次迁移与恢复出厂复用。 */
+export async function seedCategories(db: DB): Promise<void> {
+  for (const c of ALL_CATEGORIES) {
+    await db.runAsync(
+      'INSERT OR IGNORE INTO categories (id, name, icon, color, type, sort_order, is_builtin) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [c.id, c.name, c.icon, c.color, c.type, c.sort_order, c.is_builtin],
+    );
+  }
+}
+
+const CREATE_TABLES = `
+CREATE TABLE IF NOT EXISTS categories (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  icon TEXT NOT NULL,
+  color TEXT NOT NULL,
+  type TEXT NOT NULL CHECK(type IN ('expense','income')),
+  sort_order INTEGER NOT NULL,
+  is_builtin INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL CHECK(type IN ('expense','income')),
+  amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+  category_id TEXT NOT NULL REFERENCES categories(id),
+  note TEXT NOT NULL DEFAULT '',
+  occurred_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_tx_cat ON transactions(category_id);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`;
+
+async function getUserVersion(db: DB): Promise<number> {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  return row?.user_version ?? 0;
+}
+
+export async function migrate(db: DB): Promise<void> {
+  await db.execAsync('PRAGMA foreign_keys = ON');
+  const version = await getUserVersion(db);
+  if (version >= SCHEMA_VERSION) return;
+
+  await db.withTransactionAsync(async () => {
+    if (version < 1) {
+      await db.execAsync(CREATE_TABLES);
+      await seedCategories(db);
+      await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    }
+  });
+}
