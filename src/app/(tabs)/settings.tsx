@@ -1,18 +1,388 @@
-import { StyleSheet, Text, View } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import Constants from 'expo-constants';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { clearTransactions, factoryReset, restoreBackup } from '@/db/restore';
+import { SCHEMA_VERSION } from '@/db/schema';
+import {
+  SETTING_KEYS,
+  getMonthlyBudgetCents,
+  getSetting,
+  setMonthlyBudgetCents,
+  setSetting,
+} from '@/db/settings';
+import { pickBackupFile, shareBackup, shareCsv } from '@/export/files';
+import { parseBackup } from '@/lib/backup';
+import { parseAmountToCents, formatCentsPlain } from '@/lib/money';
+import { cancelDailyReminder, getReminderPermission, setDailyReminder } from '@/notifications/reminders';
+import { useData } from '@/state/DataContext';
 import { useTheme } from '@/theme/tokens';
 
-export default function settingsScreen() {
+const DEFAULT_HOUR = 21;
+const DEFAULT_MINUTE = 0;
+
+function parseReminderTime(raw: string | null): { hour: number; minute: number } {
+  if (!raw) return { hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE };
+  const [h, m] = raw.split(':').map(Number);
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return { hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE };
+  }
+  return { hour: h, minute: m };
+}
+
+function formatTime(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+export default function SettingsScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { db, refresh } = useData();
+
+  const [budgetCents, setBudgetCents] = useState<number | null>(null);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminder, setReminder] = useState({ hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE });
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [showBudgetModal, setShowBudgetModal] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [budget, enabled, time] = await Promise.all([
+      getMonthlyBudgetCents(db),
+      getSetting(db, SETTING_KEYS.reminderEnabled),
+      getSetting(db, SETTING_KEYS.reminderTime),
+    ]);
+    setBudgetCents(budget);
+    setReminderEnabled(enabled === '1');
+    setReminder(parseReminderTime(time));
+  }, [db]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const guarded = useCallback(async (label: string, fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e: unknown) {
+      Alert.alert(label, e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
+  const saveBudget = useCallback(() => {
+    const cents = parseAmountToCents(budgetDraft);
+    if (cents === null) return;
+    void guarded('保存预算失败', async () => {
+      await setMonthlyBudgetCents(db, cents);
+      setBudgetCents(cents);
+      setShowBudgetModal(false);
+      refresh();
+    });
+  }, [budgetDraft, db, guarded, refresh]);
+
+  const clearBudget = useCallback(() => {
+    void guarded('清除预算失败', async () => {
+      await setMonthlyBudgetCents(db, null);
+      setBudgetCents(null);
+      setShowBudgetModal(false);
+      refresh();
+    });
+  }, [db, guarded, refresh]);
+
+  const applyReminder = useCallback(
+    async (enabled: boolean, hour: number, minute: number) => {
+      if (enabled) {
+        const ok = await setDailyReminder(hour, minute);
+        if (!ok) {
+          const permission = await getReminderPermission();
+          Alert.alert(
+            '无法开启提醒',
+            permission === 'denied'
+              ? '通知权限已被关闭，请到系统设置里允许「记账本」发送通知。'
+              : '需要通知权限才能每天提醒你记账。',
+          );
+          setReminderEnabled(false);
+          await setSetting(db, SETTING_KEYS.reminderEnabled, '0');
+          return;
+        }
+        await setSetting(db, SETTING_KEYS.reminderTime, formatTime(hour, minute));
+      } else {
+        await cancelDailyReminder();
+      }
+      setReminderEnabled(enabled);
+      await setSetting(db, SETTING_KEYS.reminderEnabled, enabled ? '1' : '0');
+    },
+    [db],
+  );
+
+  const toggleReminder = useCallback(
+    (next: boolean) => {
+      void guarded('设置提醒失败', () => applyReminder(next, reminder.hour, reminder.minute));
+    },
+    [applyReminder, guarded, reminder],
+  );
+
+  const changeReminderTime = useCallback(
+    (hour: number, minute: number) => {
+      setReminder({ hour, minute });
+      if (reminderEnabled) {
+        void guarded('更新提醒时间失败', () => applyReminder(true, hour, minute));
+      }
+    },
+    [applyReminder, guarded, reminderEnabled],
+  );
+
+  const handleRestore = useCallback(() => {
+    void guarded('恢复失败', async () => {
+      const picked = await pickBackupFile();
+      if (!picked) return;
+
+      const parsed = parseBackup(picked.text, SCHEMA_VERSION);
+      if (!parsed.ok) {
+        Alert.alert('无法恢复', parsed.error);
+        return;
+      }
+
+      const { transactions } = parsed.data;
+      const dates = transactions.map((t) => t.occurred_at).sort();
+      const range =
+        dates.length > 0 ? `${dates[0]} ~ ${dates[dates.length - 1]}` : '无流水';
+
+      Alert.alert(
+        '确认恢复',
+        `将用「${picked.fileName}」覆盖当前全部数据：${transactions.length} 笔流水（${range}）。\n\n此操作不可撤销。`,
+        [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '覆盖恢复',
+            style: 'destructive',
+            onPress: () => {
+              void guarded('恢复失败', async () => {
+                await restoreBackup(db, parsed.data);
+                refresh();
+                await load();
+                Alert.alert('恢复完成', `已导入 ${transactions.length} 笔流水。`);
+              });
+            },
+          },
+        ],
+      );
+    });
+  }, [db, guarded, load, refresh]);
+
+  const handleClearTransactions = useCallback(() => {
+    Alert.alert('清空全部流水', '将删除所有记账记录，分类与预算设置保留。此操作不可撤销。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '清空',
+        style: 'destructive',
+        onPress: () => {
+          void guarded('清空失败', async () => {
+            await clearTransactions(db);
+            refresh();
+            Alert.alert('已清空', '全部流水已删除。');
+          });
+        },
+      },
+    ]);
+  }, [db, guarded, refresh]);
+
+  const handleFactoryReset = useCallback(() => {
+    Alert.alert('恢复出厂设置', '将删除全部流水、设置，并恢复默认分类。此操作不可撤销。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '恢复出厂',
+        style: 'destructive',
+        onPress: () => {
+          void guarded('重置失败', async () => {
+            await cancelDailyReminder();
+            await factoryReset(db);
+            refresh();
+            await load();
+            Alert.alert('已恢复出厂', '数据已清空。');
+          });
+        },
+      },
+    ]);
+  }, [db, guarded, load, refresh]);
+
+  const version = Constants.expoConfig?.version ?? '1.0.0';
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.bg }]}>
-      <Text style={[styles.title, { color: theme.text }]}>设置</Text>
-      <Text style={{ color: theme.sub }}>占位页面</Text>
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 16,
+          paddingBottom: insets.bottom + 90,
+          gap: 10,
+        }}>
+        <Text style={[styles.pageTitle, { color: theme.text }]}>设置</Text>
+
+        <Text style={[styles.groupLabel, { color: theme.sub }]}>记账</Text>
+        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <Pressable
+            onPress={() => {
+              setBudgetDraft(budgetCents ? formatCentsPlain(budgetCents) : '');
+              setShowBudgetModal(true);
+            }}
+            style={[styles.row, { borderBottomColor: theme.line }]}>
+            <Text style={[styles.rowLabel, { color: theme.text }]}>每月预算</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>
+              {budgetCents === null ? '未设置' : `¥${formatCentsPlain(budgetCents)}`} ›
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setShowTimePicker(true)}
+            style={[styles.row, { borderBottomColor: theme.line }]}>
+            <Text style={[styles.rowLabel, { color: theme.text }]}>提醒时间</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>
+              {reminderEnabled ? `每天 ${formatTime(reminder.hour, reminder.minute)}` : '未开启'} ›
+            </Text>
+          </Pressable>
+
+          <View style={[styles.row, { borderBottomWidth: 0 }]}>
+            <Text style={[styles.rowLabel, { color: theme.text }]}>记账提醒</Text>
+            <Switch
+              value={reminderEnabled}
+              onValueChange={toggleReminder}
+              trackColor={{ true: theme.accent, false: theme.line }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </View>
+
+        <Text style={[styles.groupLabel, { color: theme.sub }]}>数据</Text>
+        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <Pressable
+            onPress={() => void guarded('导出失败', () => shareCsv(db))}
+            style={[styles.row, { borderBottomColor: theme.line }]}>
+            <Text style={[styles.rowLabel, { color: theme.text }]}>导出 CSV</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void guarded('导出失败', () => shareBackup(db))}
+            style={[styles.row, { borderBottomColor: theme.line }]}>
+            <Text style={[styles.rowLabel, { color: theme.text }]}>导出 JSON 备份</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
+          </Pressable>
+          <Pressable onPress={handleRestore} style={[styles.row, { borderBottomWidth: 0 }]}>
+            <Text style={[styles.rowLabel, { color: theme.text }]}>从 JSON 恢复</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
+          </Pressable>
+        </View>
+
+        <Text style={[styles.groupLabel, { color: theme.sub }]}>其他</Text>
+        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <Pressable onPress={handleClearTransactions} style={[styles.row, { borderBottomColor: theme.line }]}>
+            <Text style={[styles.rowLabel, { color: theme.danger }]}>清空全部流水</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
+          </Pressable>
+          <Pressable onPress={handleFactoryReset} style={[styles.row, { borderBottomColor: theme.line }]}>
+            <Text style={[styles.rowLabel, { color: theme.danger }]}>恢复出厂设置</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
+          </Pressable>
+          <View style={[styles.row, { borderBottomWidth: 0 }]}>
+            <Text style={[styles.rowLabel, { color: theme.text }]}>关于</Text>
+            <Text style={[styles.rowValue, { color: theme.sub }]}>v{version}</Text>
+          </View>
+        </View>
+
+        <Text style={[styles.footer, { color: theme.sub }]}>数据只保存在本机 · 建议定期导出备份</Text>
+      </ScrollView>
+
+      <Modal visible={showBudgetModal} transparent animationType="fade" onRequestClose={() => setShowBudgetModal(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowBudgetModal(false)}>
+          <View style={[styles.modalCard, { backgroundColor: theme.card, borderColor: theme.line }]}>
+            <Text style={[styles.modalTitle, { color: theme.text }]}>每月预算</Text>
+            <Text style={[styles.modalHint, { color: theme.sub }]}>
+              对所有月份生效，超出时会红色提示。
+            </Text>
+            <TextInput
+              value={budgetDraft}
+              onChangeText={setBudgetDraft}
+              keyboardType="decimal-pad"
+              placeholder="例如 4000"
+              placeholderTextColor={theme.sub}
+              style={[styles.modalInput, { backgroundColor: theme.bg, borderColor: theme.line, color: theme.text }]}
+            />
+            <View style={styles.modalActions}>
+              {budgetCents !== null ? (
+                <Pressable onPress={clearBudget} style={styles.modalTextBtn}>
+                  <Text style={{ color: theme.danger, fontSize: 13 }}>清除预算</Text>
+                </Pressable>
+              ) : (
+                <View />
+              )}
+              <Pressable
+                disabled={parseAmountToCents(budgetDraft) === null}
+                onPress={saveBudget}
+                style={[styles.modalBtn, { backgroundColor: parseAmountToCents(budgetDraft) === null ? theme.line : theme.accent }]}>
+                <Text style={{ color: parseAmountToCents(budgetDraft) === null ? theme.sub : '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
+                  保存
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
+
+      {showTimePicker ? (
+        <DateTimePicker
+          value={new Date(2000, 0, 1, reminder.hour, reminder.minute)}
+          mode="time"
+          onChange={(event, date) => {
+            setShowTimePicker(Platform.OS === 'ios');
+            if (event.type === 'set' && date) {
+              changeReminderTime(date.getHours(), date.getMinutes());
+            }
+          }}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  title: { fontSize: 22, fontWeight: '700' },
+  pageTitle: { fontSize: 22, fontWeight: '700', paddingBottom: 6 },
+  groupLabel: { fontSize: 11, marginTop: 6, marginLeft: 4 },
+  group: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 12 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  rowLabel: { fontSize: 14 },
+  rowValue: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  footer: { fontSize: 10, textAlign: 'center', paddingVertical: 16 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 28 },
+  modalCard: { borderRadius: 18, borderWidth: 1, padding: 18, gap: 10 },
+  modalTitle: { fontSize: 16, fontWeight: '700' },
+  modalHint: { fontSize: 11 },
+  modalInput: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  modalActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
+  modalTextBtn: { paddingVertical: 8 },
+  modalBtn: { borderRadius: 10, paddingHorizontal: 20, paddingVertical: 9 },
 });
