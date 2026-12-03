@@ -36,6 +36,20 @@ export default function SearchScreen() {
   const [categoryIds, setCategoryIds] = useState<string[]>(
     typeof params.categoryId === 'string' ? [params.categoryId] : [],
   );
+
+  // 搜索页在 Tabs 内不会因切页而卸载：路由参数变化时必须同步回筛选状态，
+  // 否则第二次从统计页跳转仍显示上一次的分类/日期。
+  const paramsKey = `${params.categoryId ?? ''}|${params.from ?? ''}|${params.to ?? ''}`;
+  const appliedParamsRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (appliedParamsRef.current === paramsKey) return;
+    appliedParamsRef.current = paramsKey;
+    const hasParams = Boolean(params.categoryId || params.from || params.to);
+    if (!hasParams) return;
+    setCategoryIds(typeof params.categoryId === 'string' ? [params.categoryId] : []);
+    setFrom(params.from ?? null);
+    setTo(params.to ?? null);
+  }, [paramsKey, params.categoryId, params.from, params.to]);
   const [minText, setMinText] = useState('');
   const [maxText, setMaxText] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
@@ -61,6 +75,14 @@ export default function SearchScreen() {
 
   const minCents = useMemo(() => parseAmountToCents(minText) ?? undefined, [minText]);
   const maxCents = useMemo(() => parseAmountToCents(maxText) ?? undefined, [maxText]);
+
+  // 非法金额（"1.234"、"0"、"1.2.3"）不能被静默忽略：清掉文本，避免输入框显示的条件与实际筛选不符。
+  useEffect(() => {
+    if (minText.trim() !== '' && parseAmountToCents(minText) === null) setMinText('');
+  }, [minText]);
+  useEffect(() => {
+    if (maxText.trim() !== '' && parseAmountToCents(maxText) === null) setMaxText('');
+  }, [maxText]);
 
   const load = useCallback(async () => {
     try {

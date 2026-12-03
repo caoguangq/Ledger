@@ -11,7 +11,7 @@ import { getCategoryTotals, getMonthlyTrend } from '@/db/transactions';
 import type { CategoryTotal, TrendPoint, TxType } from '@/db/types';
 import { currentMonth, monthRange } from '@/lib/dates';
 import { formatCents } from '@/lib/money';
-import { percent, topCategories } from '@/lib/stats';
+import { isOtherBucket, percent, topCategories } from '@/lib/stats';
 import { useData } from '@/state/DataContext';
 import { useTheme } from '@/theme/tokens';
 
@@ -53,6 +53,7 @@ export default function StatsScreen() {
 
   const sum = totals.reduce((acc, t) => acc + t.total_cents, 0);
   const ranked = topCategories(totals, 5);
+  const maxRankCents = Math.max(...ranked.map((r) => r.total_cents), 1);
   const range = monthRange(month);
   const hasData = sum > 0;
 
@@ -87,12 +88,15 @@ export default function StatsScreen() {
       {hasData ? (
         <>
           <View style={[styles.card, styles.donutCard, { backgroundColor: theme.card, borderColor: theme.line }]}>
-            <DonutChart totals={totals} size={132} selectedId={selectedId} onSelect={setSelectedId} />
+            <DonutChart totals={totals} size={132} selectedId={selectedId} onSelect={setSelectedId} type={type} />
             <View style={styles.legend}>
               {topCategories(totals, 5).map((row) => (
                 <Pressable
                   key={row.category_id}
-                  onPress={() => setSelectedId(selectedId === row.category_id ? null : row.category_id)}
+                  onPress={() => {
+                    if (isOtherBucket(row.category_id)) return;
+                    setSelectedId(selectedId === row.category_id ? null : row.category_id);
+                  }}
                   style={styles.legendRow}>
                   <View style={[styles.dot, { backgroundColor: row.color }]} />
                   <Text style={[styles.legendName, { color: theme.sub }]} numberOfLines={1}>
@@ -111,6 +115,7 @@ export default function StatsScreen() {
             {ranked.map((row) => (
               <Pressable
                 key={row.category_id}
+                disabled={isOtherBucket(row.category_id)}
                 onPress={() =>
                   router.push({
                     pathname: '/search',
@@ -126,7 +131,7 @@ export default function StatsScreen() {
                   <View
                     style={[
                       styles.rankFill,
-                      { width: `${Math.max(2, (row.total_cents / Math.max(ranked[0].total_cents, 1)) * 100)}%`, backgroundColor: row.color },
+                      { width: `${Math.max(2, Math.min(100, (row.total_cents / maxRankCents) * 100))}%`, backgroundColor: row.color },
                     ]}
                   />
                 </View>

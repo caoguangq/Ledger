@@ -1,8 +1,8 @@
-import { useState } from 'react';
+
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
-import type { CategoryTotal } from '@/db/types';
+import type { CategoryTotal, TxType } from '@/db/types';
 import { donutSegments } from '@/lib/arc';
 import { formatCents } from '@/lib/money';
 import { percent } from '@/lib/stats';
@@ -13,11 +13,14 @@ export function DonutChart({
   size,
   selectedId,
   onSelect,
+  type = 'expense',
 }: {
   totals: CategoryTotal[];
   size: number;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** 决定中心文案：支出 / 收入。 */
+  type: TxType;
 }) {
   const theme = useTheme();
   const segments = donutSegments(totals);
@@ -26,7 +29,7 @@ export function DonutChart({
   if (segments.length === 0) {
     return (
       <View style={[styles.empty, { height: size }]}>
-        <Text style={{ color: theme.sub, fontSize: 12 }}>暂无支出数据</Text>
+        <Text style={{ color: theme.sub, fontSize: 12 }}>{type === 'expense' ? '暂无支出数据' : '暂无收入数据'}</Text>
       </View>
     );
   }
@@ -74,7 +77,7 @@ export function DonutChart({
           </>
         ) : (
           <>
-            <Text style={[styles.centerLabel, { color: theme.sub }]}>总支出</Text>
+            <Text style={[styles.centerLabel, { color: theme.sub }]}>{type === 'expense' ? '总支出' : '总收入'}</Text>
             <Text style={[styles.centerValue, { color: theme.text }]}>¥{formatCents(total)}</Text>
           </>
         )}

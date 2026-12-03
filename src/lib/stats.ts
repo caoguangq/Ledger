@@ -112,3 +112,8 @@ export function percent(part: number, total: number): number {
   if (!(total > 0)) return 0;
   return Math.round((part / total) * 1000) / 10;
 }
+
+/** 「其他」是排行榜的合并项，不对应任何真实分类，不能用于筛选/高亮。 */
+export function isOtherBucket(id: string | null): boolean {
+  return id === OTHER_BUCKET_ID;
+}

@@ -27,25 +27,17 @@ import {
 import { pickBackupFile, shareBackup, shareCsv } from '@/export/files';
 import { parseBackup } from '@/lib/backup';
 import { parseAmountToCents, formatCentsPlain } from '@/lib/money';
-import { cancelDailyReminder, getReminderPermission, setDailyReminder } from '@/notifications/reminders';
+import { formatReminderTime as formatTime, parseReminderTime } from '@/notifications/reminderPlan';
+import {
+  cancelDailyReminder,
+  getReminderPermission,
+  setDailyReminder,
+  syncReminderFromSettings,
+} from '@/notifications/reminders';
 import { useData } from '@/state/DataContext';
 import { useTheme } from '@/theme/tokens';
 
-const DEFAULT_HOUR = 21;
-const DEFAULT_MINUTE = 0;
 
-function parseReminderTime(raw: string | null): { hour: number; minute: number } {
-  if (!raw) return { hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE };
-  const [h, m] = raw.split(':').map(Number);
-  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) {
-    return { hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE };
-  }
-  return { hour: h, minute: m };
-}
-
-function formatTime(hour: number, minute: number): string {
-  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-}
 
 export default function SettingsScreen() {
   const theme = useTheme();
@@ -54,7 +46,7 @@ export default function SettingsScreen() {
 
   const [budgetCents, setBudgetCents] = useState<number | null>(null);
   const [reminderEnabled, setReminderEnabled] = useState(false);
-  const [reminder, setReminder] = useState({ hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE });
+  const [reminder, setReminder] = useState(() => parseReminderTime(null));
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState('');
@@ -143,11 +135,13 @@ export default function SettingsScreen() {
   const changeReminderTime = useCallback(
     (hour: number, minute: number) => {
       setReminder({ hour, minute });
-      if (reminderEnabled) {
-        void guarded('更新提醒时间失败', () => applyReminder(true, hour, minute));
-      }
+      void guarded('更新提醒时间失败', async () => {
+        // 提醒关闭时也要记住时间，否则重开 App 后静默回退到旧值
+        await setSetting(db, SETTING_KEYS.reminderTime, formatTime(hour, minute));
+        if (reminderEnabled) await applyReminder(true, hour, minute);
+      });
     },
-    [applyReminder, guarded, reminderEnabled],
+    [applyReminder, db, guarded, reminderEnabled],
   );
 
   const handleRestore = useCallback(() => {
@@ -177,9 +171,14 @@ export default function SettingsScreen() {
             onPress: () => {
               void guarded('恢复失败', async () => {
                 await restoreBackup(db, parsed.data);
+                // 备份里的提醒设置会覆盖本机设置：必须让系统通知与之一致，
+                // 否则界面显示「已开启」但永远不提醒，或显示关闭却照旧弹通知。
+                const reminderResult = await syncReminderFromSettings(parsed.data.settings);
                 refresh();
                 await load();
-                Alert.alert('恢复完成', `已导入 ${transactions.length} 笔流水。`);
+                const deniedSuffix =
+                  reminderResult === 'denied' ? '提醒需通知权限，请到系统设置中开启。' : '';
+                Alert.alert('恢复完成', `已导入 ${transactions.length} 笔流水。${deniedSuffix}`);
               });
             },
           },
@@ -256,7 +255,7 @@ export default function SettingsScreen() {
             style={[styles.row, { borderBottomColor: theme.line }]}>
             <Text style={[styles.rowLabel, { color: theme.text }]}>提醒时间</Text>
             <Text style={[styles.rowValue, { color: theme.sub }]}>
-              {reminderEnabled ? `每天 ${formatTime(reminder.hour, reminder.minute)}` : '未开启'} ›
+              {reminderEnabled ? `每天 ${formatTime(reminder.hour, reminder.minute)}` : `未开启 · ${formatTime(reminder.hour, reminder.minute)}`} ›
             </Text>
           </Pressable>
 
