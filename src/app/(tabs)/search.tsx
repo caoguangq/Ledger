@@ -1,0 +1,18 @@
+import { StyleSheet, Text, View } from 'react-native';
+
+import { useTheme } from '@/theme/tokens';
+
+export default function searchScreen() {
+  const theme = useTheme();
+  return (
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
+      <Text style={[styles.title, { color: theme.text }]}>搜索</Text>
+      <Text style={{ color: theme.sub }}>占位页面</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  title: { fontSize: 22, fontWeight: '700' },
+});
