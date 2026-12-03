@@ -65,9 +65,9 @@ export function parseBackup(text: string, currentSchemaVersion: number): ParseRe
   if (!Array.isArray(rawTransactions)) return fail('格式错误：transactions 必须是数组');
   if (!isRecord(raw.settings)) return fail('格式错误：settings 必须是对象');
 
-  const categories = rawCategories as Record<string, unknown>[];
+  const categories: Category[] = [];
   const categoryIds = new Set<string>();
-  for (const c of categories) {
+  for (const c of rawCategories as unknown[]) {
     if (!isRecord(c)) return fail('分类数据错误：分类项必须是对象');
     if (!isNonEmptyString(c.id)) return fail('分类数据错误：缺少分类 id');
     if (categoryIds.has(c.id)) return fail(`分类数据错误：分类 id 重复（${c.id}）`);
@@ -80,11 +80,20 @@ export function parseBackup(text: string, currentSchemaVersion: number): ParseRe
       return fail('分类数据错误：sort_order 或 is_builtin 不是数字');
     }
     categoryIds.add(c.id);
+    categories.push({
+      id: c.id,
+      name: c.name,
+      icon: c.icon,
+      color: c.color,
+      type: c.type as TxType,
+      sort_order: c.sort_order as number,
+      is_builtin: c.is_builtin as number,
+    });
   }
 
-  const transactions = rawTransactions as Record<string, unknown>[];
+  const transactions: Transaction[] = [];
   const txIds = new Set<string>();
-  for (const t of transactions) {
+  for (const t of rawTransactions as unknown[]) {
     if (!isRecord(t)) return fail('流水数据错误：流水项必须是对象');
     if (!isNonEmptyString(t.id)) return fail('流水数据错误：缺少流水 id');
     if (txIds.has(t.id)) return fail(`流水数据错误：流水 id 重复（${t.id}）`);
@@ -103,6 +112,16 @@ export function parseBackup(text: string, currentSchemaVersion: number): ParseRe
       return fail('流水数据错误：created_at / updated_at 不是字符串');
     }
     txIds.add(t.id);
+    transactions.push({
+      id: t.id,
+      type: t.type as TxType,
+      amount_cents: t.amount_cents as number,
+      category_id: t.category_id as string,
+      note: t.note as string,
+      occurred_at: t.occurred_at as string,
+      created_at: t.created_at as string,
+      updated_at: t.updated_at as string,
+    });
   }
 
   const settings: Record<string, string> = {};
@@ -116,8 +135,8 @@ export function parseBackup(text: string, currentSchemaVersion: number): ParseRe
     data: {
       schema_version: version,
       exported_at: typeof raw.exported_at === 'string' ? raw.exported_at : '',
-      categories: categories as Category[],
-      transactions: transactions as Transaction[],
+      categories,
+      transactions,
       settings,
     },
   };
