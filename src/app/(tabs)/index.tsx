@@ -123,7 +123,7 @@ export default function HomeScreen() {
 
             {ready && totals.expense_cents > 0 ? (
               <>
-                <SectionTitle>钱花在哪了</SectionTitle>
+                <SectionTitle right="TOP 5">钱花在哪了</SectionTitle>
                 <CategoryBars totals={categoryTotals} />
               </>
             ) : null}
@@ -174,5 +174,5 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 13, fontWeight: '600' },
   sectionSum: { fontSize: 11, fontVariant: ['tabular-nums'] },
-  card: { borderRadius: 18, borderWidth: 1, paddingHorizontal: 10, marginBottom: 4 },
+  card: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 10, marginBottom: 4 },
 });
