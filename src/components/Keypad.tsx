@@ -26,7 +26,7 @@ export function Keypad({
   const keyStyle = (variant: 'digit' | 'fn' | 'done') => [
     styles.key,
     variant === 'digit' && { backgroundColor: theme.card, borderColor: theme.line },
-    variant === 'fn' && { backgroundColor: theme.line, borderColor: theme.line },
+    variant === 'fn' && { backgroundColor: theme.accentSoft, borderColor: theme.line },
     variant === 'done' && {
       backgroundColor: doneEnabled ? theme.accent : theme.line,
       borderColor: 'transparent',
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   key: {
     width: '23.5%',
     paddingVertical: 13,
-    borderRadius: 12,
+    borderRadius: 9,
     borderWidth: 1,
     alignItems: 'center',
   },

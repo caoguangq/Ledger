@@ -30,7 +30,7 @@ import { todayString } from '@/lib/dates';
 import { appendAmountChar, backspaceAmount, formatCentsInput, parseAmountToCents } from '@/lib/money';
 import { newId } from '@/lib/id';
 import { useData } from '@/state/DataContext';
-import { useTheme } from '@/theme/tokens';
+import { SERIF_FONT, useTheme } from '@/theme/tokens';
 
 function formatDateLabel(date: string): string {
   const [, month, day] = date.split('-').map(Number);
@@ -256,12 +256,12 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   cancel: { fontSize: 14 },
-  title: { fontSize: 16, fontWeight: '600' },
+  title: { fontFamily: SERIF_FONT, fontSize: 15, fontWeight: '600' },
   save: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16 },
   saveText: { fontSize: 13, fontWeight: '600' },
   amountBox: { alignItems: 'center', paddingVertical: 8, gap: 2 },
-  amountLabel: { fontSize: 11 },
-  amount: { fontSize: 36, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  amountLabel: { fontFamily: SERIF_FONT, fontSize: 11 },
+  amount: { fontFamily: SERIF_FONT, fontSize: 40, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
   caret: { fontSize: 30 },
   line: {
     flexDirection: 'row',
@@ -270,6 +270,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    borderStyle: 'dotted',
   },
   lineLabel: { fontSize: 13 },
   lineValue: { fontSize: 13, fontVariant: ['tabular-nums'] },
