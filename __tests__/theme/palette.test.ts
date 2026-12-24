@@ -16,3 +16,11 @@ test('未知分类确定性回退到色板', () => {
   expect(CREAM_PALETTE).toContain(chartColor('custom-xyz'));
   expect(chartColor('custom-xyz')).toBe(chartColor('custom-xyz'));
 });
+
+test('原型链属性名不被当作分类颜色', () => {
+  for (const id of ['toString', 'constructor', '__proto__']) {
+    const color = chartColor(id);
+    expect(typeof color).toBe('string');
+    expect(CREAM_PALETTE).toContain(color);
+  }
+});

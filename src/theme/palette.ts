@@ -40,8 +40,10 @@ const CATEGORY_COLORS: Record<string, string> = {
 /** 奶油纸本的图表暖色：内置分类走固定映射，未知分类按字符码确定回退。 */
 export function chartColor(categoryId: string): string {
   if (categoryId === OTHER_BUCKET_ID) return OTHER_COLOR;
-  const mapped = CATEGORY_COLORS[categoryId];
-  if (mapped) return mapped;
+  // 用 hasOwnProperty 避免 toString / constructor 等原型链属性被当成颜色表项
+  if (Object.prototype.hasOwnProperty.call(CATEGORY_COLORS, categoryId)) {
+    return CATEGORY_COLORS[categoryId];
+  }
 
   let sum = 0;
   for (let i = 0; i < categoryId.length; i += 1) sum += categoryId.charCodeAt(i);
