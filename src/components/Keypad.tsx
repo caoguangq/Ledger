@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   key: {
     width: '23.5%',
     paddingVertical: 13,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
   },

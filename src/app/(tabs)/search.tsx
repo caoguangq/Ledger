@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { TransactionRow } from '@/components/TransactionRow';
 import { listAllCategories } from '@/db/categories';
 import { listTransactions } from '@/db/transactions';
@@ -136,6 +138,7 @@ export default function SearchScreen() {
           paddingBottom: insets.bottom + 90,
           gap: 10,
         }}>
+        <ScreenHeader title="搜索" />
         <TextInput
           value={keyword}
           onChangeText={setKeyword}
@@ -210,26 +213,26 @@ export default function SearchScreen() {
           })}
         </ScrollView>
 
-        <View style={[styles.summary, { backgroundColor: theme.card, borderColor: theme.line }]}>
+        <Card padding={12}>
           <Text style={[styles.summaryText, { color: theme.text }]}>
             共 {results.length} 笔 · 支出 <Text style={{ color: theme.text }}>¥{formatCents(totals.expense)}</Text>
             {' · '}收入 <Text style={{ color: theme.income }}>¥{formatCents(totals.income)}</Text>
           </Text>
-        </View>
+        </Card>
 
         {error ? <Text style={{ color: theme.danger, fontSize: 12 }}>查询失败：{error}</Text> : null}
 
         {results.length === 0 ? (
           <EmptyState title="没有符合条件的记录" hint="试试放宽日期或金额范围" />
         ) : (
-          <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <Card padding={0} style={styles.card}>
             {results.map((tx) => (
               <View key={tx.id}>
                 <Text style={[styles.dateHint, { color: theme.sub }]}>{tx.occurred_at}</Text>
                 <TransactionRow tx={tx} onPress={() => undefined} />
               </View>
             ))}
-          </View>
+          </Card>
         )}
       </ScrollView>
 
@@ -255,14 +258,13 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  search: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  search: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  filterBtn: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  filterBtn: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   filterText: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  amountInput: { flex: 1, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 },
+  amountInput: { flex: 1, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 },
   chip: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
-  summary: { borderRadius: 12, borderWidth: 1, padding: 10 },
   summaryText: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  card: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 10 },
+  card: { paddingHorizontal: 10 },
   dateHint: { fontSize: 10, paddingTop: 8 },
 });

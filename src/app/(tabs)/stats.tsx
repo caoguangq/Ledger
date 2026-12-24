@@ -3,9 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/Card';
 import { DonutChart } from '@/components/DonutChart';
 import { EmptyState } from '@/components/EmptyState';
 import { MonthSwitcher } from '@/components/MonthSwitcher';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { SectionTitle } from '@/components/SectionTitle';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { TrendChart } from '@/components/TrendChart';
 import { getCategoryTotals, getMonthlyTrend } from '@/db/transactions';
 import type { CategoryTotal, TrendPoint, TxType } from '@/db/types';
@@ -61,33 +65,26 @@ export default function StatsScreen() {
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: insets.bottom + 90, gap: 12 }}>
+      <ScreenHeader title="统计" />
       <MonthSwitcher month={month} onChange={setMonth} />
 
-      <View style={[styles.segment, { backgroundColor: theme.line }]}>
-        {(['expense', 'income'] as TxType[]).map((t) => (
-          <Pressable
-            key={t}
-            onPress={() => {
-              setType(t);
-              setSelectedId(null);
-            }}
-            style={[styles.segmentItem, type === t && { backgroundColor: theme.card }]}>
-            <Text
-              style={[
-                styles.segmentText,
-                { color: type === t ? theme.text : theme.sub, fontWeight: type === t ? '600' : '400' },
-              ]}>
-              {t === 'expense' ? '支出' : '收入'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <SegmentedControl<TxType>
+        options={[
+          { value: 'expense', label: '支出' },
+          { value: 'income', label: '收入' },
+        ]}
+        value={type}
+        onChange={(t) => {
+          setType(t);
+          setSelectedId(null);
+        }}
+      />
 
       {error ? <Text style={{ color: theme.danger, fontSize: 12 }}>加载失败：{error}</Text> : null}
 
       {hasData ? (
         <>
-          <View style={[styles.card, styles.donutCard, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <Card style={styles.donutCard}>
             <DonutChart totals={totals} size={132} selectedId={selectedId} onSelect={setSelectedId} type={type} />
             <View style={styles.legend}>
               {topCategories(totals, 5).map((row) => (
@@ -108,10 +105,10 @@ export default function StatsScreen() {
                 </Pressable>
               ))}
             </View>
-          </View>
+          </Card>
 
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>分类排行</Text>
-          <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
+          <SectionTitle>分类排行</SectionTitle>
+          <Card padding={12}>
             {ranked.map((row) => (
               <Pressable
                 key={row.category_id}
@@ -138,30 +135,25 @@ export default function StatsScreen() {
                 <Text style={[styles.rankAmount, { color: theme.text }]}>{formatCents(row.total_cents)}</Text>
               </Pressable>
             ))}
-          </View>
+          </Card>
         </>
       ) : (
         <EmptyState title={`这个月还没有${type === 'expense' ? '支出' : '收入'}`} hint="记一笔之后这里会显示分类占比" />
       )}
 
-      <Text style={[styles.sectionTitle, { color: theme.text }]}>近 6 个月</Text>
+      <SectionTitle>近 6 个月</SectionTitle>
       <TrendChart points={trend} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  segment: { flexDirection: 'row', borderRadius: 10, padding: 2 },
-  segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 5, borderRadius: 8 },
-  segmentText: { fontSize: 13 },
-  card: { borderRadius: 16, borderWidth: 1, padding: 12 },
   donutCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   legend: { flex: 1, gap: 6 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 2 },
   legendName: { flex: 1, fontSize: 11 },
   legendPercent: { fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  sectionTitle: { fontSize: 13, fontWeight: '600' },
   rankRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7 },
   rankEmoji: { fontSize: 13, width: 20 },
   rankName: { fontSize: 12, width: 46 },

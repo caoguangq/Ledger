@@ -1,5 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Card } from '@/components/Card';
+
 import type { CategoryTotal } from '@/db/types';
 import { formatCents } from '@/lib/money';
 import { percent, topCategories } from '@/lib/stats';
@@ -14,7 +16,7 @@ export function CategoryBars({ totals }: { totals: CategoryTotal[] }) {
   const sum = rows.reduce((acc, r) => acc + r.total_cents, 0);
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
+    <Card style={styles.card}>
       {rows.map((row) => (
         <View key={row.category_id} style={styles.row}>
           <View style={[styles.icon, { backgroundColor: theme.accentSoft }]}>
@@ -32,12 +34,12 @@ export function CategoryBars({ totals }: { totals: CategoryTotal[] }) {
           <Text style={[styles.amount, { color: theme.text }]}>{formatCents(row.total_cents)}</Text>
         </View>
       ))}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, borderWidth: 1, padding: 12, gap: 10 },
+  card: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   icon: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 11 },

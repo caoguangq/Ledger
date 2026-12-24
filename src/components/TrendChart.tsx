@@ -1,5 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Card } from '@/components/Card';
+
 import type { TrendPoint } from '@/db/types';
 import { formatCents } from '@/lib/money';
 import { useTheme } from '@/theme/tokens';
@@ -13,7 +15,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
   const max = Math.max(...points.flatMap((p) => [p.expense_cents, p.income_cents]), 1);
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
+    <Card style={styles.card}>
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
           <View style={[styles.dot, { backgroundColor: theme.accent }]} />
@@ -55,12 +57,12 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
           );
         })}
       </View>
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, borderWidth: 1, padding: 12, gap: 10 },
+  card: { gap: 10 },
   legendRow: { flexDirection: 'row', gap: 14 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 7, height: 7, borderRadius: 2 },

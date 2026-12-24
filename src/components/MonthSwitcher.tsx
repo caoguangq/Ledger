@@ -32,5 +32,5 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   arrow: { padding: 6 },
-  label: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  label: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

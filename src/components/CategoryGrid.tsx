@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tile: {
     width: '23.5%',
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
     paddingVertical: 7,
     alignItems: 'center',
