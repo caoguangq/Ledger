@@ -258,11 +258,11 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  search: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
+  search: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  filterBtn: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  filterBtn: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   filterText: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  amountInput: { flex: 1, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 },
+  amountInput: { flex: 1, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 },
   chip: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
   summaryText: { fontSize: 12, fontVariant: ['tabular-nums'] },
   card: { paddingHorizontal: 10 },
