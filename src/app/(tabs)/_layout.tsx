@@ -29,6 +29,9 @@ export default function TabsLayout() {
           tabBarStyle: {
             backgroundColor: theme.card,
             borderTopColor: theme.line,
+            height: 58 + insets.bottom,
+            paddingBottom: insets.bottom,
+            paddingTop: 6,
           },
           tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         }}>

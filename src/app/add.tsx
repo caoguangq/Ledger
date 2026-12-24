@@ -14,8 +14,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/Card';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { Keypad } from '@/components/Keypad';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { listCategories } from '@/db/categories';
 import {
   deleteTransaction,
@@ -162,25 +164,14 @@ export default function AddScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 16, gap: 10 }}
         style={{ flex: 1 }}>
-        <View style={[styles.segment, { backgroundColor: theme.line }]}>
-          {(['expense', 'income'] as TxType[]).map((t) => (
-            <Pressable
-              key={t}
-              onPress={() => changeType(t)}
-              style={[
-                styles.segmentItem,
-                type === t && { backgroundColor: theme.card },
-              ]}>
-              <Text
-                style={[
-                  styles.segmentText,
-                  { color: type === t ? theme.text : theme.sub, fontWeight: type === t ? '600' : '400' },
-                ]}>
-                {t === 'expense' ? '支出' : '收入'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <SegmentedControl<TxType>
+          options={[
+            { value: 'expense', label: '支出' },
+            { value: 'income', label: '收入' },
+          ]}
+          value={type}
+          onChange={changeType}
+        />
 
         <View style={styles.amountBox}>
           <Text style={[styles.amountLabel, { color: theme.sub }]}>
@@ -194,7 +185,7 @@ export default function AddScreen() {
 
         <CategoryGrid categories={categories} selectedId={categoryId} onSelect={setCategoryId} />
 
-        <View style={[styles.lines, { backgroundColor: theme.card, borderColor: theme.line }]}>
+        <Card padding={0}>
           <Pressable
             onPress={() => setShowDatePicker(true)}
             style={[styles.line, { borderBottomColor: theme.line }]}>
@@ -215,7 +206,7 @@ export default function AddScreen() {
               returnKeyType="done"
             />
           </View>
-        </View>
+        </Card>
 
         {error ? <Text style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
 
@@ -265,22 +256,19 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   cancel: { fontSize: 14 },
-  title: { fontSize: 15, fontWeight: '600' },
+  title: { fontSize: 16, fontWeight: '600' },
   save: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 16 },
   saveText: { fontSize: 13, fontWeight: '600' },
-  segment: { flexDirection: 'row', borderRadius: 10, padding: 2 },
-  segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 5, borderRadius: 8 },
-  segmentText: { fontSize: 13 },
   amountBox: { alignItems: 'center', paddingVertical: 8, gap: 2 },
   amountLabel: { fontSize: 11 },
   amount: { fontSize: 36, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
   caret: { fontSize: 30 },
-  lines: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
   line: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 12,
+    paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   lineLabel: { fontSize: 13 },
