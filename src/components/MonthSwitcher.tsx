@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatMonthLabel, shiftMonth } from '@/lib/dates';
-import { useTheme } from '@/theme/tokens';
+import { SERIF_FONT, useTheme } from '@/theme/tokens';
 
 export function MonthSwitcher({ month, onChange }: { month: string; onChange: (month: string) => void }) {
   const theme = useTheme();
@@ -32,5 +32,5 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   arrow: { padding: 6 },
-  label: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  label: { fontFamily: SERIF_FONT, fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

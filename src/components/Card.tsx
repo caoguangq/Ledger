@@ -7,17 +7,24 @@ export function Card({
   children,
   style,
   padding = 14,
+  dashed = false,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   padding?: number;
+  dashed?: boolean;
 }) {
   const theme = useTheme();
   return (
     <View
       style={[
         styles.card,
-        { backgroundColor: theme.card, borderColor: theme.line, padding },
+        {
+          backgroundColor: theme.card,
+          borderColor: dashed ? theme.paperDash : theme.line,
+          borderStyle: dashed ? 'dashed' : 'solid',
+          padding,
+        },
         style,
       ]}>
       {children}
@@ -26,5 +33,5 @@ export function Card({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 18, borderWidth: 1 },
+  card: { borderRadius: 12, borderWidth: 1 },
 });

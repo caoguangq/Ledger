@@ -6,7 +6,8 @@ import type { CategoryTotal, TxType } from '@/db/types';
 import { donutSegments } from '@/lib/arc';
 import { formatCents } from '@/lib/money';
 import { percent } from '@/lib/stats';
-import { useTheme } from '@/theme/tokens';
+import { chartColor } from '@/theme/palette';
+import { SERIF_FONT, useTheme } from '@/theme/tokens';
 
 export function DonutChart({
   totals,
@@ -52,7 +53,7 @@ export function DonutChart({
               cy={size / 2}
               r={radius}
               fill="none"
-              stroke={segment.color}
+              stroke={chartColor(segment.id)}
               strokeWidth={isSelected ? strokeWidth + 4 : strokeWidth}
               strokeDasharray={`${length * circumference} ${circumference}`}
               strokeDashoffset={-segment.startFraction * circumference}
@@ -89,7 +90,7 @@ export function DonutChart({
 const styles = StyleSheet.create({
   empty: { alignItems: 'center', justifyContent: 'center' },
   center: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  centerLabel: { fontSize: 11 },
-  centerValue: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  centerLabel: { fontFamily: SERIF_FONT, fontSize: 11 },
+  centerValue: { fontFamily: SERIF_FONT, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   centerSub: { fontSize: 11, fontVariant: ['tabular-nums'] },
 });

@@ -46,8 +46,8 @@ export function SegmentedControl<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', borderRadius: 12, padding: 3 },
-  item: { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 9 },
+  track: { flexDirection: 'row', borderRadius: 10, padding: 2 },
+  item: { flex: 1, alignItems: 'center', paddingVertical: 5, borderRadius: 8 },
   selectedShadow: {
     shadowColor: '#000',
     shadowOpacity: 0.08,
