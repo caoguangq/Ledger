@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useState } from 'react';
@@ -15,6 +16,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/Card';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { clearTransactions, factoryReset, restoreBackup } from '@/db/restore';
 import { SCHEMA_VERSION } from '@/db/schema';
 import {
@@ -38,6 +41,18 @@ import { useData } from '@/state/DataContext';
 import { useTheme } from '@/theme/tokens';
 
 
+
+function RowLabel({ icon, label, danger }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; danger?: boolean }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.rowLeft}>
+      <View style={[styles.iconTile, { backgroundColor: theme.accentSoft }]}>
+        <Ionicons name={icon} size={15} color={theme.accent} />
+      </View>
+      <Text style={[styles.rowLabel, { color: danger ? theme.danger : theme.text }]}>{label}</Text>
+    </View>
+  );
+}
 
 export default function SettingsScreen() {
   const theme = useTheme();
@@ -234,17 +249,17 @@ export default function SettingsScreen() {
           paddingBottom: insets.bottom + 90,
           gap: 10,
         }}>
-        <Text style={[styles.pageTitle, { color: theme.text }]}>设置</Text>
+        <ScreenHeader title="设置" />
 
         <Text style={[styles.groupLabel, { color: theme.sub }]}>记账</Text>
-        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.line }]}>
+        <Card padding={0}>
           <Pressable
             onPress={() => {
               setBudgetDraft(budgetCents ? formatCentsPlain(budgetCents) : '');
               setShowBudgetModal(true);
             }}
             style={[styles.row, { borderBottomColor: theme.line }]}>
-            <Text style={[styles.rowLabel, { color: theme.text }]}>每月预算</Text>
+            <RowLabel icon="wallet-outline" label="每月预算" />
             <Text style={[styles.rowValue, { color: theme.sub }]}>
               {budgetCents === null ? '未设置' : `¥${formatCentsPlain(budgetCents)}`} ›
             </Text>
@@ -253,14 +268,14 @@ export default function SettingsScreen() {
           <Pressable
             onPress={() => setShowTimePicker(true)}
             style={[styles.row, { borderBottomColor: theme.line }]}>
-            <Text style={[styles.rowLabel, { color: theme.text }]}>提醒时间</Text>
+            <RowLabel icon="time-outline" label="提醒时间" />
             <Text style={[styles.rowValue, { color: theme.sub }]}>
               {reminderEnabled ? `每天 ${formatTime(reminder.hour, reminder.minute)}` : `未开启 · ${formatTime(reminder.hour, reminder.minute)}`} ›
             </Text>
           </Pressable>
 
           <View style={[styles.row, { borderBottomWidth: 0 }]}>
-            <Text style={[styles.rowLabel, { color: theme.text }]}>记账提醒</Text>
+            <RowLabel icon="notifications-outline" label="记账提醒" />
             <Switch
               value={reminderEnabled}
               onValueChange={toggleReminder}
@@ -268,43 +283,43 @@ export default function SettingsScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
-        </View>
+        </Card>
 
         <Text style={[styles.groupLabel, { color: theme.sub }]}>数据</Text>
-        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.line }]}>
+        <Card padding={0}>
           <Pressable
             onPress={() => void guarded('导出失败', () => shareCsv(db))}
             style={[styles.row, { borderBottomColor: theme.line }]}>
-            <Text style={[styles.rowLabel, { color: theme.text }]}>导出 CSV</Text>
+            <RowLabel icon="document-text-outline" label="导出 CSV" />
             <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
           </Pressable>
           <Pressable
             onPress={() => void guarded('导出失败', () => shareBackup(db))}
             style={[styles.row, { borderBottomColor: theme.line }]}>
-            <Text style={[styles.rowLabel, { color: theme.text }]}>导出 JSON 备份</Text>
+            <RowLabel icon="archive-outline" label="导出 JSON 备份" />
             <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
           </Pressable>
           <Pressable onPress={handleRestore} style={[styles.row, { borderBottomWidth: 0 }]}>
-            <Text style={[styles.rowLabel, { color: theme.text }]}>从 JSON 恢复</Text>
+            <RowLabel icon="cloud-download-outline" label="从 JSON 恢复" />
             <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
           </Pressable>
-        </View>
+        </Card>
 
         <Text style={[styles.groupLabel, { color: theme.sub }]}>其他</Text>
-        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.line }]}>
+        <Card padding={0}>
           <Pressable onPress={handleClearTransactions} style={[styles.row, { borderBottomColor: theme.line }]}>
-            <Text style={[styles.rowLabel, { color: theme.danger }]}>清空全部流水</Text>
+            <RowLabel icon="trash-outline" label="清空全部流水" danger />
             <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
           </Pressable>
           <Pressable onPress={handleFactoryReset} style={[styles.row, { borderBottomColor: theme.line }]}>
-            <Text style={[styles.rowLabel, { color: theme.danger }]}>恢复出厂设置</Text>
+            <RowLabel icon="refresh-outline" label="恢复出厂设置" danger />
             <Text style={[styles.rowValue, { color: theme.sub }]}>›</Text>
           </Pressable>
           <View style={[styles.row, { borderBottomWidth: 0 }]}>
-            <Text style={[styles.rowLabel, { color: theme.text }]}>关于</Text>
+            <RowLabel icon="information-circle-outline" label="关于" />
             <Text style={[styles.rowValue, { color: theme.sub }]}>v{version}</Text>
           </View>
-        </View>
+        </Card>
 
         <Text style={[styles.footer, { color: theme.sub }]}>数据只保存在本机 · 建议定期导出备份</Text>
       </ScrollView>
@@ -362,22 +377,23 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  pageTitle: { fontSize: 22, fontWeight: '700', paddingBottom: 6 },
   groupLabel: { fontSize: 11, marginTop: 6, marginLeft: 4 },
-  group: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 12 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 13,
+    paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
+  rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  iconTile: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { fontSize: 14 },
   rowValue: { fontSize: 13, fontVariant: ['tabular-nums'] },
   footer: { fontSize: 10, textAlign: 'center', paddingVertical: 16 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 28 },
-  modalCard: { borderRadius: 18, borderWidth: 1, padding: 18, gap: 10 },
+  modalCard: { borderRadius: 20, borderWidth: 1, padding: 18, gap: 10 },
   modalTitle: { fontSize: 16, fontWeight: '700' },
   modalHint: { fontSize: 11 },
   modalInput: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
