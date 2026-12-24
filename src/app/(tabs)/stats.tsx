@@ -17,6 +17,7 @@ import { currentMonth, monthRange } from '@/lib/dates';
 import { formatCents } from '@/lib/money';
 import { isOtherBucket, percent, topCategories } from '@/lib/stats';
 import { useData } from '@/state/DataContext';
+import { chartColor } from '@/theme/palette';
 import { useTheme } from '@/theme/tokens';
 
 export default function StatsScreen() {
@@ -84,7 +85,7 @@ export default function StatsScreen() {
 
       {hasData ? (
         <>
-          <Card style={styles.donutCard}>
+          <Card dashed style={styles.donutCard}>
             <DonutChart totals={totals} size={132} selectedId={selectedId} onSelect={setSelectedId} type={type} />
             <View style={styles.legend}>
               {topCategories(totals, 5).map((row) => (
@@ -95,7 +96,7 @@ export default function StatsScreen() {
                     setSelectedId(selectedId === row.category_id ? null : row.category_id);
                   }}
                   style={styles.legendRow}>
-                  <View style={[styles.dot, { backgroundColor: row.color }]} />
+                  <View style={[styles.dot, { backgroundColor: chartColor(row.category_id) }]} />
                   <Text style={[styles.legendName, { color: theme.sub }]} numberOfLines={1}>
                     {row.name}
                   </Text>
@@ -107,7 +108,7 @@ export default function StatsScreen() {
             </View>
           </Card>
 
-          <SectionTitle>分类排行</SectionTitle>
+          <SectionTitle right="点分类看明细">分类排行</SectionTitle>
           <Card padding={12}>
             {ranked.map((row) => (
               <Pressable
@@ -128,7 +129,7 @@ export default function StatsScreen() {
                   <View
                     style={[
                       styles.rankFill,
-                      { width: `${Math.max(2, Math.min(100, (row.total_cents / maxRankCents) * 100))}%`, backgroundColor: row.color },
+                      { width: `${Math.max(2, Math.min(100, (row.total_cents / maxRankCents) * 100))}%`, backgroundColor: chartColor(row.category_id) },
                     ]}
                   />
                 </View>
@@ -141,7 +142,7 @@ export default function StatsScreen() {
         <EmptyState title={`这个月还没有${type === 'expense' ? '支出' : '收入'}`} hint="记一笔之后这里会显示分类占比" />
       )}
 
-      <SectionTitle>近 6 个月</SectionTitle>
+      <SectionTitle right="支出 · 收入">近 6 个月</SectionTitle>
       <TrendChart points={trend} />
     </ScrollView>
   );
