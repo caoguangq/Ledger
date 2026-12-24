@@ -1,4 +1,6 @@
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
+
+export const SERIF_FONT = Platform.select({ android: 'serif', default: 'Georgia' }) ?? 'serif';
 
 export interface Theme {
   bg: string;
@@ -9,58 +11,37 @@ export interface Theme {
   accent: string;
   accentSoft: string;
   danger: string;
+  dangerSoft: string;
   income: string;
-  heroFrom: string;
-  heroTo: string;
-  heroText: string;
-  heroSub: string;
-  heroTrack: string;
-  heroFill: string;
-  heroPill: string;
-  heroDangerFrom: string;
-  heroDangerTo: string;
+  paperDash: string;
 }
 
 export const lightTheme: Theme = {
-  bg: '#F4F6F8',
-  card: '#FFFFFF',
-  text: '#0F172A',
-  sub: '#7C8595',
-  line: '#EAEDF1',
-  accent: '#10B981',
-  accentSoft: '#E6F8F1',
-  danger: '#DC2626',
-  income: '#3B82F6',
-  heroFrom: '#047857',
-  heroTo: '#059669',
-  heroText: '#FFFFFF',
-  heroSub: 'rgba(255,255,255,0.82)',
-  heroTrack: 'rgba(255,255,255,0.28)',
-  heroFill: '#FFFFFF',
-  heroPill: 'rgba(255,255,255,0.18)',
-  heroDangerFrom: '#B91C1C',
-  heroDangerTo: '#DC2626',
+  bg: '#F8F2E4',
+  card: '#FFFDF6',
+  text: '#3A3025',
+  sub: '#8E7E69',
+  line: '#E6D9C1',
+  accent: '#C2703D',
+  accentSoft: '#F4E7D6',
+  danger: '#B0453A',
+  dangerSoft: '#F6DAD3',
+  income: '#5F7042',
+  paperDash: '#D9C6A6',
 };
 
 export const darkTheme: Theme = {
-  bg: '#0F1216',
-  card: '#181C22',
-  text: '#F2F4F8',
-  sub: '#8B90A0',
-  line: '#242732',
-  accent: '#34D399',
-  accentSoft: '#16261F',
-  danger: '#F87171',
-  income: '#60A5FA',
-  heroFrom: '#065F46',
-  heroTo: '#059669',
-  heroText: '#FFFFFF',
-  heroSub: 'rgba(255,255,255,0.82)',
-  heroTrack: 'rgba(255,255,255,0.28)',
-  heroFill: '#FFFFFF',
-  heroPill: 'rgba(255,255,255,0.18)',
-  heroDangerFrom: '#991B1B',
-  heroDangerTo: '#DC2626',
+  bg: '#1F1A15',
+  card: '#2A241D',
+  text: '#F3ECDF',
+  sub: '#A3927B',
+  line: '#3A3029',
+  accent: '#D98A55',
+  accentSoft: '#3A2A1D',
+  danger: '#E07A6A',
+  dangerSoft: '#3A211D',
+  income: '#A8BE7E',
+  paperDash: '#4A3A2E',
 };
 
 export function useTheme(): Theme {

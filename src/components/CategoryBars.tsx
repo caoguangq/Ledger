@@ -5,6 +5,7 @@ import { Card } from '@/components/Card';
 import type { CategoryTotal } from '@/db/types';
 import { formatCents } from '@/lib/money';
 import { percent, topCategories } from '@/lib/stats';
+import { chartColor } from '@/theme/palette';
 import { useTheme } from '@/theme/tokens';
 
 export function CategoryBars({ totals }: { totals: CategoryTotal[] }) {
@@ -16,7 +17,7 @@ export function CategoryBars({ totals }: { totals: CategoryTotal[] }) {
   const sum = rows.reduce((acc, r) => acc + r.total_cents, 0);
 
   return (
-    <Card style={styles.card}>
+    <Card dashed style={styles.card}>
       {rows.map((row) => (
         <View key={row.category_id} style={styles.row}>
           <View style={[styles.icon, { backgroundColor: theme.accentSoft }]}>
@@ -28,7 +29,7 @@ export function CategoryBars({ totals }: { totals: CategoryTotal[] }) {
           <Text style={[styles.percent, { color: theme.sub }]}>{percent(row.total_cents, sum)}%</Text>
           <View style={[styles.track, { backgroundColor: theme.line }]}>
             <View
-              style={[styles.fill, { width: `${(row.total_cents / max) * 100}%`, backgroundColor: row.color }]}
+              style={[styles.fill, { width: `${(row.total_cents / max) * 100}%`, backgroundColor: chartColor(row.category_id) }]}
             />
           </View>
           <Text style={[styles.amount, { color: theme.text }]}>{formatCents(row.total_cents)}</Text>

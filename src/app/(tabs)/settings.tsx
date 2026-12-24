@@ -38,7 +38,7 @@ import {
   syncReminderFromSettings,
 } from '@/notifications/reminders';
 import { useData } from '@/state/DataContext';
-import { useTheme } from '@/theme/tokens';
+import { SERIF_FONT, useTheme } from '@/theme/tokens';
 
 
 
@@ -377,7 +377,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  groupLabel: { fontSize: 11, marginTop: 6, marginLeft: 4 },
+  groupLabel: { fontFamily: SERIF_FONT, fontSize: 12, marginTop: 6, marginLeft: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -385,6 +385,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    borderStyle: 'dotted',
     gap: 8,
   },
   rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
@@ -393,7 +394,7 @@ const styles = StyleSheet.create({
   rowValue: { fontSize: 13, fontVariant: ['tabular-nums'] },
   footer: { fontSize: 10, textAlign: 'center', paddingVertical: 16 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 28 },
-  modalCard: { borderRadius: 20, borderWidth: 1, padding: 18, gap: 10 },
+  modalCard: { borderRadius: 16, borderWidth: 1, padding: 18, gap: 10 },
   modalTitle: { fontSize: 16, fontWeight: '700' },
   modalHint: { fontSize: 11 },
   modalInput: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
