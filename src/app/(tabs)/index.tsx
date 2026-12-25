@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/Card';
@@ -10,6 +10,7 @@ import { HeroBalanceCard } from '@/components/HeroBalanceCard';
 import { MonthSwitcher } from '@/components/MonthSwitcher';
 import { SectionTitle } from '@/components/SectionTitle';
 import { TransactionRow } from '@/components/TransactionRow';
+import { countPendingCaptures } from '@/db/autoCaptures';
 import { getMonthlyBudgetCents } from '@/db/settings';
 import { getCategoryTotals, getMonthTotals, listTransactions } from '@/db/transactions';
 import type { CategoryTotal, MonthTotals, TransactionWithCategory } from '@/db/types';
@@ -33,20 +34,23 @@ export default function HomeScreen() {
   const [budgetCents, setBudgetCents] = useState<number | null>(null);
   const [categoryTotals, setCategoryTotals] = useState<CategoryTotal[]>([]);
   const [groups, setGroups] = useState<DayGroup[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
 
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [monthTotals, budget, byCategory, rows] = await Promise.all([
+      const [monthTotals, budget, byCategory, rows, pending] = await Promise.all([
         getMonthTotals(db, month),
         getMonthlyBudgetCents(db),
         getCategoryTotals(db, month, 'expense'),
         listTransactions(db, monthRange(month)),
+        countPendingCaptures(db),
       ]);
       setTotals(monthTotals);
       setBudgetCents(budget);
       setCategoryTotals(byCategory);
       setGroups(groupByDay(rows, todayString()));
+      setPendingCount(pending);
       setLoaded(true);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
@@ -103,6 +107,17 @@ export default function HomeScreen() {
               onRetry={load}
               onOpenBudgetSettings={() => router.push('/settings')}
             />
+
+            {ready && pendingCount > 0 ? (
+              <Pressable onPress={() => router.push('/pending')}>
+                <Card dashed style={styles.pendingCard}>
+                  <Text style={[styles.pendingText, { color: theme.accent }]}>
+                    有 {pendingCount} 笔待确认
+                  </Text>
+                  <Text style={[styles.pendingLink, { color: theme.sub }]}>查看 ›</Text>
+                </Card>
+              </Pressable>
+            ) : null}
 
             {ready ? (
               <View style={styles.statsRow}>
@@ -161,6 +176,9 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { gap: 12, paddingTop: 8, paddingBottom: 4 },
+  pendingCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pendingText: { fontSize: 13, fontWeight: '600' },
+  pendingLink: { fontSize: 12 },
   statsRow: { flexDirection: 'row', gap: 8 },
   statCard: { flex: 1, gap: 4 },
   statLabel: { fontSize: 11 },

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="auto_accessibility_service_description">读取微信和支付宝的支付成功页，识别后自动记账。数据只保存在本机。</string>
+</resources>

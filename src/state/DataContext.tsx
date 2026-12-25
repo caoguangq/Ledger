@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { subscribeForeground } from '@/autoBookkeeping/foreground';
+import { autoBookkeepingNative } from '@/autoBookkeeping/native';
+import { syncCaptures } from '@/autoBookkeeping/sync';
 import { openDatabase } from '@/db/database';
 import type { DB } from '@/db/types';
 import { useTheme } from '@/theme/tokens';
@@ -38,6 +41,30 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [attempt]);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
+
+  useEffect(() => {
+    if (!db) return;
+    let active = true;
+    const run = () => {
+      void syncCaptures(db)
+        .then((result) => {
+          if (active && result.changed) refresh();
+        })
+        .catch(() => {});
+    };
+    run();
+    const unsubscribe = autoBookkeepingNative.onCapture(run);
+    const unsubscribeForeground = subscribeForeground(AppState, () => {
+      // 回到前台无条件刷新一次：用户可能刚从系统设置开启/关闭了权限。
+      refresh();
+      run();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      unsubscribeForeground();
+    };
+  }, [db, refresh]);
 
   if (error) {
     return (

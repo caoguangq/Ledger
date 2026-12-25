@@ -1,5 +1,29 @@
 export type TxType = 'expense' | 'income';
 
+export type CaptureSource = 'accessibility' | 'notification' | 'sms';
+export type CaptureProvider = 'wechat' | 'alipay' | 'unionpay' | 'bank' | 'other';
+export type CaptureConfidence = 'high' | 'low';
+export type CapturePolicy = 'auto' | 'confirm';
+export type CaptureStatus = 'pending' | 'imported' | 'confirmed' | 'dismissed' | 'duplicate';
+
+export interface AutoCapture {
+  id: string;
+  source: CaptureSource;
+  channels: string;
+  provider: CaptureProvider;
+  confidence: CaptureConfidence;
+  policy: CapturePolicy;
+  status: CaptureStatus;
+  amount_cents: number;
+  merchant: string;
+  occurred_at_ms: number;
+  external_id: string;
+  raw_text: string;
+  transaction_ref: string | null;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
 export interface Category {
   id: string;
   name: string;
@@ -34,6 +58,8 @@ export interface DB {
   getAllAsync<T>(sql: string, params?: unknown[]): Promise<T[]>;
   getFirstAsync<T>(sql: string, params?: unknown[]): Promise<T | null>;
   withTransactionAsync(fn: () => Promise<void>): Promise<void>;
+  /** 独占事务：回调内必须通过传入的 txn 执行查询，避免与其它异步写入交错。 */
+  withExclusiveTransactionAsync(fn: (txn: DB) => Promise<void>): Promise<void>;
 }
 
 export interface MonthTotals {
