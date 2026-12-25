@@ -42,4 +42,8 @@ example
 /ios
 /android
 
+# Gradle test harness
+.gradle/
+**/build/
+
 .superpowers/
