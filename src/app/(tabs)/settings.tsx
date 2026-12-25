@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Constants from 'expo-constants';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -16,8 +17,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { autoBookkeepingNative, UNAVAILABLE_STATUS } from '@/autoBookkeeping/native';
+import { summarizeAutoStatus } from '@/autoBookkeeping/status';
+import { clearDeviceAutoCaptures } from '@/autoBookkeeping/sync';
 import { Card } from '@/components/Card';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { countPendingCaptures } from '@/db/autoCaptures';
 import { clearTransactions, factoryReset, restoreBackup } from '@/db/restore';
 import { SCHEMA_VERSION } from '@/db/schema';
 import {
@@ -57,30 +62,40 @@ function RowLabel({ icon, label, danger }: { icon: React.ComponentProps<typeof I
 export default function SettingsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { db, refresh } = useData();
+  const { db, refresh, version: dataVersion } = useData();
 
   const [budgetCents, setBudgetCents] = useState<number | null>(null);
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminder, setReminder] = useState(() => parseReminderTime(null));
+  const [autoSummary, setAutoSummary] = useState('不支持');
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [budget, enabled, time] = await Promise.all([
+    const [budget, enabled, time, autoStatus, pending] = await Promise.all([
       getMonthlyBudgetCents(db),
       getSetting(db, SETTING_KEYS.reminderEnabled),
       getSetting(db, SETTING_KEYS.reminderTime),
+      autoBookkeepingNative.getStatus().catch(() => UNAVAILABLE_STATUS),
+      countPendingCaptures(db),
     ]);
     setBudgetCents(budget);
     setReminderEnabled(enabled === '1');
     setReminder(parseReminderTime(time));
+    setAutoSummary(summarizeAutoStatus(autoStatus, pending));
   }, [db]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, dataVersion]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const guarded = useCallback(async (label: string, fn: () => Promise<void>) => {
     if (busy) return;
@@ -189,6 +204,7 @@ export default function SettingsScreen() {
                 // 备份里的提醒设置会覆盖本机设置：必须让系统通知与之一致，
                 // 否则界面显示「已开启」但永远不提醒，或显示关闭却照旧弹通知。
                 const reminderResult = await syncReminderFromSettings(parsed.data.settings);
+                await clearDeviceAutoCaptures(db, autoBookkeepingNative);
                 refresh();
                 await load();
                 const deniedSuffix =
@@ -211,6 +227,7 @@ export default function SettingsScreen() {
         onPress: () => {
           void guarded('清空失败', async () => {
             await clearTransactions(db);
+            await clearDeviceAutoCaptures(db, autoBookkeepingNative);
             refresh();
             Alert.alert('已清空', '全部流水已删除。');
           });
@@ -229,6 +246,7 @@ export default function SettingsScreen() {
           void guarded('重置失败', async () => {
             await cancelDailyReminder();
             await factoryReset(db);
+            await clearDeviceAutoCaptures(db, autoBookkeepingNative, { resetPreferences: true });
             refresh();
             await load();
             Alert.alert('已恢复出厂', '数据已清空。');
@@ -274,7 +292,7 @@ export default function SettingsScreen() {
             </Text>
           </Pressable>
 
-          <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={[styles.row, { borderBottomColor: theme.line }]}>
             <RowLabel icon="notifications-outline" label="记账提醒" />
             <Switch
               value={reminderEnabled}
@@ -283,6 +301,13 @@ export default function SettingsScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
+
+          <Pressable
+            onPress={() => router.push('/auto-bookkeeping')}
+            style={[styles.row, { borderBottomWidth: 0 }]}>
+            <RowLabel icon="scan-outline" label="自动记账" />
+            <Text style={[styles.rowValue, { color: theme.sub }]}>{autoSummary} ›</Text>
+          </Pressable>
         </Card>
 
         <Text style={[styles.groupLabel, { color: theme.sub }]}>数据</Text>

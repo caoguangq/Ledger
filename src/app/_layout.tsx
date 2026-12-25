@@ -15,6 +15,7 @@ export default function RootLayout() {
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="pending" options={{ headerShown: false }} />
+          <Stack.Screen name="auto-bookkeeping" options={{ headerShown: false }} />
           <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false }} />
         </Stack>
       </DataProvider>
