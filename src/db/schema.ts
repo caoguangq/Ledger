@@ -1,6 +1,6 @@
 import type { Category, DB, TxType } from './types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const EXPENSE_SEED: [string, string, string, string][] = [
   ['exp-food', '餐饮', '🍜', '#10B981'],
@@ -82,6 +82,29 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `;
 
+const CREATE_AUTO_CAPTURES = `
+CREATE TABLE IF NOT EXISTS auto_captures (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  channels TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  confidence TEXT NOT NULL CHECK(confidence IN ('high','low')),
+  policy TEXT NOT NULL CHECK(policy IN ('auto','confirm')),
+  status TEXT NOT NULL CHECK(status IN ('pending','imported','confirmed','dismissed','duplicate')),
+  amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+  merchant TEXT NOT NULL DEFAULT '',
+  occurred_at_ms INTEGER NOT NULL,
+  external_id TEXT NOT NULL DEFAULT '',
+  raw_text TEXT NOT NULL DEFAULT '',
+  transaction_ref TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auto_captures_status ON auto_captures(status);
+CREATE INDEX IF NOT EXISTS idx_auto_captures_time ON auto_captures(occurred_at_ms);
+`;
+
 async function getUserVersion(db: DB): Promise<number> {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   return row?.user_version ?? 0;
@@ -96,7 +119,10 @@ export async function migrate(db: DB): Promise<void> {
     if (version < 1) {
       await db.execAsync(CREATE_TABLES);
       await seedCategories(db);
-      await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     }
+    if (version < 2) {
+      await db.execAsync(CREATE_AUTO_CAPTURES);
+    }
+    await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }

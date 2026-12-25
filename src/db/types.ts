@@ -1,5 +1,29 @@
 export type TxType = 'expense' | 'income';
 
+export type CaptureSource = 'accessibility' | 'notification' | 'sms';
+export type CaptureProvider = 'wechat' | 'alipay' | 'unionpay' | 'bank' | 'other';
+export type CaptureConfidence = 'high' | 'low';
+export type CapturePolicy = 'auto' | 'confirm';
+export type CaptureStatus = 'pending' | 'imported' | 'confirmed' | 'dismissed' | 'duplicate';
+
+export interface AutoCapture {
+  id: string;
+  source: CaptureSource;
+  channels: string;
+  provider: CaptureProvider;
+  confidence: CaptureConfidence;
+  policy: CapturePolicy;
+  status: CaptureStatus;
+  amount_cents: number;
+  merchant: string;
+  occurred_at_ms: number;
+  external_id: string;
+  raw_text: string;
+  transaction_ref: string | null;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
 export interface Category {
   id: string;
   name: string;
