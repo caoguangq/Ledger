@@ -1,0 +1,60 @@
+package com.jizhangben.autobookkeeping.rules
+
+object PaymentMatcher {
+    private const val MATCH_WINDOW_MS = 120_000L
+    private val GENERIC_MERCHANTS = setOf(
+        "微信", "微信支付", "微信收款助手", "支付宝", "云闪付", "服务通知", "自动记账",
+    )
+
+    fun normalizeMerchant(value: String): String =
+        value.trim().lowercase().replace(Regex("""[\s·•:：()（）]"""), "")
+
+    fun isGenericMerchant(value: String): Boolean {
+        val normalized = normalizeMerchant(value)
+        return normalized.isEmpty() || normalized in GENERIC_MERCHANTS
+    }
+
+    fun isSamePayment(existing: StoredCapture, incoming: CaptureDraft): Boolean {
+        if (existing.provider != incoming.provider || existing.amountCents != incoming.amountCents) return false
+        if (kotlin.math.abs(existing.occurredAtMs - incoming.occurredAtMs) > MATCH_WINDOW_MS) return false
+        if (existing.externalId.isNotEmpty() && incoming.externalId.isNotEmpty() && existing.externalId != incoming.externalId) {
+            return false
+        }
+        if (
+            !isGenericMerchant(existing.merchant) &&
+            !isGenericMerchant(incoming.merchant) &&
+            normalizeMerchant(existing.merchant) != normalizeMerchant(incoming.merchant)
+        ) {
+            return false
+        }
+        return true
+    }
+
+    fun merge(existing: StoredCapture, incoming: CaptureDraft, nowMs: Long): StoredCapture {
+        val confidence = if (existing.confidence == Confidence.HIGH || incoming.confidence == Confidence.HIGH) {
+            Confidence.HIGH
+        } else {
+            Confidence.LOW
+        }
+        val source = if (incoming.confidence == Confidence.HIGH) incoming.source else existing.source
+        val existingSpecific = if (isGenericMerchant(existing.merchant)) "" else existing.merchant.trim()
+        val incomingSpecific = if (isGenericMerchant(incoming.merchant)) "" else incoming.merchant.trim()
+        val merchant = when {
+            incoming.source == CaptureSource.ACCESSIBILITY && incomingSpecific.isNotEmpty() -> incomingSpecific
+            existing.source == CaptureSource.ACCESSIBILITY && existingSpecific.isNotEmpty() -> existingSpecific
+            existingSpecific.isNotEmpty() -> existingSpecific
+            incomingSpecific.isNotEmpty() -> incomingSpecific
+            else -> ""
+        }
+        return existing.copy(
+            source = source,
+            channels = existing.channels + incoming.source,
+            confidence = confidence,
+            merchant = merchant,
+            occurredAtMs = minOf(existing.occurredAtMs, incoming.occurredAtMs),
+            externalId = existing.externalId.ifEmpty { incoming.externalId },
+            rawText = (existing.rawText + "\n" + incoming.rawText).trim().take(500),
+            updatedAtMs = nowMs,
+        )
+    }
+}
