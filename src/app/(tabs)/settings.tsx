@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { autoBookkeepingNative, UNAVAILABLE_STATUS } from '@/autoBookkeeping/native';
 import { summarizeAutoStatus } from '@/autoBookkeeping/status';
-import { clearDeviceAutoCaptures } from '@/autoBookkeeping/sync';
+import { clearNativeAutoCaptures } from '@/autoBookkeeping/sync';
 import { Card } from '@/components/Card';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { countPendingCaptures } from '@/db/autoCaptures';
@@ -200,11 +200,12 @@ export default function SettingsScreen() {
             style: 'destructive',
             onPress: () => {
               void guarded('恢复失败', async () => {
+                // 先清原生队列（且排在在途同步之后）；失败则中止，原数据与新备份都不动。
+                await clearNativeAutoCaptures(autoBookkeepingNative);
                 await restoreBackup(db, parsed.data);
                 // 备份里的提醒设置会覆盖本机设置：必须让系统通知与之一致，
                 // 否则界面显示「已开启」但永远不提醒，或显示关闭却照旧弹通知。
                 const reminderResult = await syncReminderFromSettings(parsed.data.settings);
-                await clearDeviceAutoCaptures(db, autoBookkeepingNative);
                 refresh();
                 await load();
                 const deniedSuffix =
@@ -226,8 +227,8 @@ export default function SettingsScreen() {
         style: 'destructive',
         onPress: () => {
           void guarded('清空失败', async () => {
+            await clearNativeAutoCaptures(autoBookkeepingNative);
             await clearTransactions(db);
-            await clearDeviceAutoCaptures(db, autoBookkeepingNative);
             refresh();
             Alert.alert('已清空', '全部流水已删除。');
           });
@@ -244,9 +245,9 @@ export default function SettingsScreen() {
         style: 'destructive',
         onPress: () => {
           void guarded('重置失败', async () => {
+            await clearNativeAutoCaptures(autoBookkeepingNative, { resetPreferences: true });
             await cancelDailyReminder();
             await factoryReset(db);
-            await clearDeviceAutoCaptures(db, autoBookkeepingNative, { resetPreferences: true });
             refresh();
             await load();
             Alert.alert('已恢复出厂', '数据已清空。');

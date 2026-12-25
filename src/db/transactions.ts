@@ -51,12 +51,12 @@ export async function updateTransaction(
 }
 
 export async function deleteTransaction(db: DB, id: string): Promise<void> {
-  await db.withTransactionAsync(async () => {
-    await db.runAsync(
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync(
       "UPDATE auto_captures SET status = 'dismissed', transaction_ref = NULL WHERE transaction_ref = ?",
       [id],
     );
-    await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+    await txn.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
   });
 }
 

@@ -115,14 +115,14 @@ export async function migrate(db: DB): Promise<void> {
   const version = await getUserVersion(db);
   if (version >= SCHEMA_VERSION) return;
 
-  await db.withTransactionAsync(async () => {
+  await db.withExclusiveTransactionAsync(async (txn) => {
     if (version < 1) {
-      await db.execAsync(CREATE_TABLES);
-      await seedCategories(db);
+      await txn.execAsync(CREATE_TABLES);
+      await seedCategories(txn);
     }
     if (version < 2) {
-      await db.execAsync(CREATE_AUTO_CAPTURES);
+      await txn.execAsync(CREATE_AUTO_CAPTURES);
     }
-    await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    await txn.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }

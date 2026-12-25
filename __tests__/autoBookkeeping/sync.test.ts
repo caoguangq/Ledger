@@ -7,6 +7,7 @@ jest.mock('expo-crypto', () => ({
 
 import { migrate } from '../../src/db/schema';
 import { listTransactions } from '../../src/db/transactions';
+import { clearTransactions } from '../../src/db/restore';
 import {
   confirmPendingCapture,
   countPendingCaptures,
@@ -15,7 +16,11 @@ import {
   insertAutoCapture,
 } from '../../src/db/autoCaptures';
 import { makeTestDb } from '../helpers/sqlite';
-import { clearDeviceAutoCaptures, syncCaptures } from '../../src/autoBookkeeping/sync';
+import {
+  clearDeviceAutoCaptures,
+  clearNativeAutoCaptures,
+  syncCaptures,
+} from '../../src/autoBookkeeping/sync';
 import { createNativeBridge } from '../../src/autoBookkeeping/native';
 import type { AutoBookkeepingBridge, NativeCapture } from '../../src/autoBookkeeping/types';
 
@@ -249,5 +254,79 @@ test('原生不可用时同步安全返回且不抛错', async () => {
   const result = await syncCaptures(db, createNativeBridge(null), NOW);
   expect(result).toEqual({ insertedTransactions: 0, changed: false });
   expect(await listTransactions(db, {})).toHaveLength(0);
+  db.close();
+});
+
+test('清原生队列失败时不清镜像，避免误以为已清空', async () => {
+  const db = await setup();
+  await insertAutoCapture(db, {
+    id: 'c1', source: 'notification', channels: 'notification', provider: 'wechat', confidence: 'low',
+    policy: 'confirm', status: 'pending', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
+    external_id: '', raw_text: '', transaction_ref: null, created_at_ms: T, updated_at_ms: T,
+  });
+  const { bridge, clearCaptures } = makeBridge([]);
+  clearCaptures.mockRejectedValueOnce(new Error('native db locked'));
+  await expect(clearDeviceAutoCaptures(db, bridge)).rejects.toThrow('native db locked');
+  expect(await db.getAllAsync('SELECT id FROM auto_captures')).toHaveLength(1);
+  db.close();
+});
+
+test('在途同步与清空/清空流水串行，旧捕获不会复活', async () => {
+  const db = await setup();
+  let release!: (captures: NativeCapture[]) => void;
+  let markCalled!: () => void;
+  const called = new Promise<void>((resolve) => {
+    markCalled = resolve;
+  });
+  const gate = new Promise<NativeCapture[]>((resolve) => {
+    release = resolve;
+  });
+  const clearCaptures = jest.fn(async () => {});
+  const bridge: AutoBookkeepingBridge = {
+    isAvailable: () => true,
+    getStatus: async () => ({
+      available: true,
+      accessibilityEnabled: false,
+      notificationListenerEnabled: false,
+      smsPermissionGranted: false,
+      channelPrefs: { accessibility: true, notification: true, sms: false },
+    }),
+    setChannel: async () => {},
+    requestSmsPermission: async () => false,
+    openSystemSettings: async () => {},
+    getCaptures: () => {
+      markCalled();
+      return gate;
+    },
+    clearCaptures,
+    resetPreferences: async () => {},
+    onCapture: () => () => {},
+  };
+
+  const syncPromise = syncCaptures(db, bridge, NOW);
+  await called;
+  const cleanupPromise = clearDeviceAutoCaptures(db, bridge).then(() => clearTransactions(db));
+  release([cap('c1')]);
+  await syncPromise;
+  await cleanupPromise;
+
+  expect(await listTransactions(db, {})).toHaveLength(0);
+  expect(await db.getAllAsync('SELECT id FROM auto_captures')).toEqual([]);
+  expect(clearCaptures).toHaveBeenCalled();
+  db.close();
+});
+
+test('clearNativeAutoCaptures 只清原生队列并可选重置偏好，不删镜像', async () => {
+  const db = await setup();
+  await insertAutoCapture(db, {
+    id: 'c1', source: 'notification', channels: 'notification', provider: 'wechat', confidence: 'low',
+    policy: 'confirm', status: 'pending', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
+    external_id: '', raw_text: '', transaction_ref: null, created_at_ms: T, updated_at_ms: T,
+  });
+  const { bridge, clearCaptures, resetPreferences } = makeBridge([]);
+  await clearNativeAutoCaptures(bridge, { resetPreferences: true });
+  expect(await db.getAllAsync('SELECT id FROM auto_captures')).toHaveLength(1);
+  expect(clearCaptures).toHaveBeenCalledTimes(1);
+  expect(resetPreferences).toHaveBeenCalledTimes(1);
   db.close();
 });

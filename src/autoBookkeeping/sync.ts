@@ -18,17 +18,21 @@ const MATCH_WINDOW_MS = 120_000;
 
 let syncChain: Promise<unknown> = Promise.resolve();
 
-export function syncCaptures(
-  db: DB,
-  bridge: AutoBookkeepingBridge = autoBookkeepingNative,
-  now = new Date().toISOString(),
-): Promise<SyncResult> {
-  const run = syncChain.then(() => runSync(db, bridge, now));
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const run = syncChain.then(task);
   syncChain = run.then(
     () => undefined,
     () => undefined,
   );
   return run;
+}
+
+export function syncCaptures(
+  db: DB,
+  bridge: AutoBookkeepingBridge = autoBookkeepingNative,
+  now = new Date().toISOString(),
+): Promise<SyncResult> {
+  return enqueue(() => runSync(db, bridge, now));
 }
 
 async function runSync(
@@ -211,18 +215,32 @@ async function applyCapture(db: DB, capture: NativeCapture, now: string): Promis
 
 async function processCapture(db: DB, capture: NativeCapture, now: string): Promise<SyncResult> {
   let result: SyncResult = { insertedTransactions: 0, changed: false };
-  await db.withTransactionAsync(async () => {
-    result = await applyCapture(db, capture, now);
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    result = await applyCapture(txn, capture, now);
   });
   return result;
 }
 
-export async function clearDeviceAutoCaptures(
+/** 只清理原生队列（可同时重置偏好），排队在所有同步之后执行。 */
+export function clearNativeAutoCaptures(
+  bridge: AutoBookkeepingBridge = autoBookkeepingNative,
+  options: { resetPreferences?: boolean } = {},
+): Promise<void> {
+  return enqueue(async () => {
+    await bridge.clearCaptures();
+    if (options.resetPreferences) await bridge.resetPreferences();
+  });
+}
+
+/** 清理原生队列与镜像表；先清原生，原生失败时镜像保持不变。 */
+export function clearDeviceAutoCaptures(
   db: DB,
   bridge: AutoBookkeepingBridge = autoBookkeepingNative,
   options: { resetPreferences?: boolean } = {},
 ): Promise<void> {
-  await clearAutoCaptures(db);
-  await bridge.clearCaptures();
-  if (options.resetPreferences) await bridge.resetPreferences();
+  return enqueue(async () => {
+    await bridge.clearCaptures();
+    if (options.resetPreferences) await bridge.resetPreferences();
+    await clearAutoCaptures(db);
+  });
 }

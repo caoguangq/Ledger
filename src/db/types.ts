@@ -58,6 +58,8 @@ export interface DB {
   getAllAsync<T>(sql: string, params?: unknown[]): Promise<T[]>;
   getFirstAsync<T>(sql: string, params?: unknown[]): Promise<T | null>;
   withTransactionAsync(fn: () => Promise<void>): Promise<void>;
+  /** 独占事务：回调内必须通过传入的 txn 执行查询，避免与其它异步写入交错。 */
+  withExclusiveTransactionAsync(fn: (txn: DB) => Promise<void>): Promise<void>;
 }
 
 export interface MonthTotals {

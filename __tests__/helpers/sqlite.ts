@@ -7,6 +7,7 @@ type Params = readonly unknown[];
 /** 用 Node 内置 node:sqlite 模拟 expo-sqlite 的异步接口，供 DAO 单测使用。 */
 export function makeTestDb(): DB & { close(): void } {
   const raw = new DatabaseSync(':memory:');
+  let dbRef: DB;
   const db: DB = {
     async execAsync(sql) {
       raw.exec(sql);
@@ -31,6 +32,17 @@ export function makeTestDb(): DB & { close(): void } {
         throw e;
       }
     },
+    async withExclusiveTransactionAsync(fn) {
+      raw.exec('BEGIN IMMEDIATE');
+      try {
+        await fn(dbRef);
+        raw.exec('COMMIT');
+      } catch (e) {
+        raw.exec('ROLLBACK');
+        throw e;
+      }
+    },
   };
+  dbRef = db;
   return Object.assign(db, { close: () => raw.close() });
 }

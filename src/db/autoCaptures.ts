@@ -107,13 +107,13 @@ export async function confirmPendingCapture(
   now: string,
 ): Promise<string> {
   let transactionId = '';
-  await db.withTransactionAsync(async () => {
-    const row = await getAutoCapture(db, id);
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const row = await getAutoCapture(txn, id);
     if (!row) throw new Error('记录不存在');
     if (row.status !== 'pending') throw new Error('这笔记录已处理');
 
     transactionId = newId();
-    await insertTransaction(db, {
+    await insertTransaction(txn, {
       id: transactionId,
       type: 'expense',
       amount_cents: row.amount_cents,
@@ -122,7 +122,7 @@ export async function confirmPendingCapture(
       occurred_at: toLocalDateString(new Date(row.occurred_at_ms)),
       now,
     });
-    await db.runAsync(
+    await txn.runAsync(
       "UPDATE auto_captures SET status = 'confirmed', transaction_ref = ? WHERE id = ? AND status = 'pending'",
       [transactionId, id],
     );
