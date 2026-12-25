@@ -2,7 +2,7 @@
   "expo": {
     "name": "记账本",
     "slug": "jizhangben",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "jizhangben",
@@ -21,7 +21,8 @@
       "package": "com.jizhangben.app",
       "permissions": [
         "POST_NOTIFICATIONS",
-        "VIBRATE"
+        "VIBRATE",
+        "RECEIVE_SMS"
       ]
     },
     "web": {
