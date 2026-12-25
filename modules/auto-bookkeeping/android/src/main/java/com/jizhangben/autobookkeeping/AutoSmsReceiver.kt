@@ -5,8 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Telephony
 import android.telephony.SmsMessage
-import android.telephony.Telephony
 import com.jizhangben.autobookkeeping.rules.CaptureSource
 import com.jizhangben.autobookkeeping.rules.RecentSignatureCache
 import com.jizhangben.autobookkeeping.rules.SmsParser
