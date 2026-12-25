@@ -30,6 +30,7 @@ async function insertSettings(db: DB, settings: Record<string, string>): Promise
 /** 用备份整体覆盖本地数据；任一步失败则整体回滚，原数据不变。 */
 export async function restoreBackup(db: DB, data: BackupData): Promise<void> {
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM auto_captures');
     await db.runAsync('DELETE FROM transactions');
     await db.runAsync('DELETE FROM categories');
     await db.runAsync('DELETE FROM settings');
@@ -42,6 +43,7 @@ export async function restoreBackup(db: DB, data: BackupData): Promise<void> {
 /** 只清空流水，保留分类与设置。 */
 export async function clearTransactions(db: DB): Promise<void> {
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM auto_captures');
     await db.runAsync('DELETE FROM transactions');
   });
 }
@@ -49,6 +51,7 @@ export async function clearTransactions(db: DB): Promise<void> {
 /** 清空全部数据并重新写入种子分类。 */
 export async function factoryReset(db: DB): Promise<void> {
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM auto_captures');
     await db.runAsync('DELETE FROM transactions');
     await db.runAsync('DELETE FROM categories');
     await db.runAsync('DELETE FROM settings');
