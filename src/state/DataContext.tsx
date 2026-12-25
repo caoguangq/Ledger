@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { autoBookkeepingNative } from '@/autoBookkeeping/native';
+import { syncCaptures } from '@/autoBookkeeping/sync';
 import { openDatabase } from '@/db/database';
 import type { DB } from '@/db/types';
 import { useTheme } from '@/theme/tokens';
@@ -38,6 +40,28 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [attempt]);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
+
+  useEffect(() => {
+    if (!db) return;
+    let active = true;
+    const run = () => {
+      void syncCaptures(db)
+        .then((result) => {
+          if (active && result.changed) refresh();
+        })
+        .catch(() => {});
+    };
+    run();
+    const unsubscribe = autoBookkeepingNative.onCapture(run);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') run();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      sub.remove();
+    };
+  }, [db, refresh]);
 
   if (error) {
     return (

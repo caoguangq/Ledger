@@ -5,7 +5,7 @@ const tx = { id: 't1', type: 'expense' as const, amount_cents: 2800, category_id
 
 test('构建与解析往返一致', () => {
   const data = buildBackup({ categories: [category], transactions: [tx], settings: { monthly_budget_cents: '400000' }, exportedAt: '2026-12-03T00:00:00Z' });
-  const parsed = parseBackup(JSON.stringify(data), 1);
+  const parsed = parseBackup(JSON.stringify(data), 2);
   expect(parsed.ok).toBe(true);
   if (parsed.ok) expect(parsed.data.transactions).toHaveLength(1);
 });
