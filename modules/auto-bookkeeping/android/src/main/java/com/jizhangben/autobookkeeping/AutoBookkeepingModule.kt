@@ -24,6 +24,7 @@ class AutoBookkeepingModule : Module() {
 
         OnCreate {
             AutoCaptureRuntime.setListener { sendEvent("onCapture") }
+            AutoKeepAliveService.sync(context)
         }
         OnDestroy {
             AutoCaptureRuntime.setListener(null)
@@ -49,6 +50,7 @@ class AutoBookkeepingModule : Module() {
                 else -> throw IllegalArgumentException("Unknown channel: $channel")
             }
             AutoBookkeepingPreferences(context).setEnabled(source, enabled)
+            AutoKeepAliveService.sync(context)
         }
 
         AsyncFunction("requestSmsPermission") { promise: Promise ->
@@ -71,11 +73,23 @@ class AutoBookkeepingModule : Module() {
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:${ctx.packageName}"),
                 )
+                "battery" -> Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${ctx.packageName}"),
+                )
                 else -> null
             }
             if (intent != null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(intent)
+                try {
+                    ctx.startActivity(intent)
+                } catch (error: RuntimeException) {
+                    if (target == "battery") {
+                        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { ctx.startActivity(fallback) }
+                    }
+                }
             }
         }
 

@@ -38,4 +38,12 @@ class NotificationParserTest {
         assertEquals("", d.merchant)
         assertEquals(10000L, d.amountCents)
     }
+
+    @Test
+    fun `payer notification with counterparty received is accepted`() {
+        val d = NotificationParser.detect("com.tencent.mm", "微信支付", "支付成功，对方已收款 ¥0.01", 100)!!
+        assertEquals(CaptureProvider.WECHAT, d.provider)
+        assertEquals(1L, d.amountCents)
+        assertEquals("", d.merchant)
+    }
 }

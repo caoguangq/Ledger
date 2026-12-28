@@ -28,7 +28,9 @@ export function normalizeMerchant(value: string): string {
   return value
     .trim()
     .toLowerCase()
-    .replace(/[\s·•:：()（）]/g, '');
+    .replace(/[（(]\s*[*＊][^)）]*[)）]/g, '')
+    .replace(/[\s·•:：()（）\-—_]/g, '')
+    .replace(/^(扫二维码付款给|扫二维码付款|二维码付款给|二维码付款|扫码付款给|扫码付款|付款给|转账给|收款方|商户)/, '');
 }
 
 export function isGenericMerchant(value: string): boolean {
@@ -82,40 +84,7 @@ export function isSamePayment(a: PaymentIdentity, b: PaymentIdentity): boolean {
   return true;
 }
 
-const CATEGORY_HINTS: Array<{ categoryId: string; keywords: string[] }> = [
-  {
-    categoryId: 'exp-food',
-    keywords: ['美团', '饿了么', '外卖', '餐饮', '饭店', '餐厅', '肯德基', '麦当劳', '星巴克', '瑞幸', '咖啡', '奶茶', '火锅', '烧烤'],
-  },
-  {
-    categoryId: 'exp-transport',
-    keywords: ['滴滴', '打车', '地铁', '公交', '铁路', '12306', '加油', '停车', '高速', '出租车', '网约车'],
-  },
-  {
-    categoryId: 'exp-shopping',
-    keywords: ['淘宝', '天猫', '京东', '拼多多', '唯品会', '超市', '便利店', '购物'],
-  },
-  { categoryId: 'exp-medical', keywords: ['药店', '医院', '诊所', '体检', '医药'] },
-  { categoryId: 'exp-housing', keywords: ['房租', '物业', '水费', '电费', '水电', '燃气', '居住', '租房'] },
-  { categoryId: 'exp-fun', keywords: ['电影', '游戏', '会员', '娱乐', 'KTV', 'ktv'] },
-  { categoryId: 'exp-education', keywords: ['书店', '课程', '培训', '教育', '学费'] },
-  { categoryId: 'exp-phone', keywords: ['话费', '流量', '宽带', '通讯'] },
-  { categoryId: 'exp-travel', keywords: ['携程', '去哪儿', '机票', '酒店', '旅行', '景区'] },
-  { categoryId: 'exp-gift', keywords: ['红包', '份子', '礼金', '人情'] },
-  { categoryId: 'exp-daily', keywords: ['日用', '洗护', '纸巾', '家居'] },
-];
-
-function matchCategory(text: string): string | null {
-  if (text === '') return null;
-  const normalized = text.toLowerCase();
-  for (const { categoryId, keywords } of CATEGORY_HINTS) {
-    if (keywords.some((keyword) => normalized.includes(keyword.toLowerCase()))) {
-      return categoryId;
-    }
-  }
-  return null;
-}
-
-export function suggestCategoryId(merchant: string, rawText = ''): string {
-  return matchCategory(merchant.trim()) ?? matchCategory(rawText.trim()) ?? 'exp-other';
+/** 自动记账识别到的订单不猜测分类，统一先归到「其他」，由用户在待确认或账本里自行调整。 */
+export function suggestCategoryId(_merchant: string, _rawText = ''): string {
+  return 'exp-other';
 }

@@ -1,6 +1,6 @@
 import type { Category, DB, TxType } from './types';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const EXPENSE_SEED: [string, string, string, string][] = [
   ['exp-food', '餐饮', '🍜', '#10B981'],
@@ -122,6 +122,19 @@ export async function migrate(db: DB): Promise<void> {
     }
     if (version < 2) {
       await txn.execAsync(CREATE_AUTO_CAPTURES);
+    }
+    if (version < 3) {
+      await txn.runAsync(
+        `UPDATE transactions
+            SET category_id = 'exp-other', updated_at = ?
+          WHERE updated_at = created_at
+            AND id IN (
+              SELECT transaction_ref FROM auto_captures
+               WHERE status = 'imported' AND transaction_ref IS NOT NULL
+            )
+            AND EXISTS (SELECT 1 FROM categories WHERE id = 'exp-other')`,
+        [new Date().toISOString()],
+      );
     }
     await txn.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });

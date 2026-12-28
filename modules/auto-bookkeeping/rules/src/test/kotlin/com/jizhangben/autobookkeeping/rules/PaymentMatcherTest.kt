@@ -36,6 +36,12 @@ class PaymentMatcherTest {
         assertFalse(PaymentMatcher.isSamePayment(base, draft(provider = CaptureProvider.ALIPAY)))
         assertFalse(PaymentMatcher.isSamePayment(base, draft(merchant = "饿了么")))
         assertTrue(PaymentMatcher.isSamePayment(base, draft(merchant = "微信支付")))
+        assertTrue(
+            PaymentMatcher.isSamePayment(
+                stored(merchant = "曹红(*红)"),
+                draft(occurredAtMs = 1_005_000, merchant = "扫二维码付款-给曹红"),
+            ),
+        )
         assertFalse(PaymentMatcher.isSamePayment(stored(externalId = "A"), draft(externalId = "B")))
         assertTrue(PaymentMatcher.isSamePayment(stored(externalId = "A"), draft(externalId = "A")))
         assertTrue(PaymentMatcher.isSamePayment(stored(externalId = "A"), draft(externalId = "")))
@@ -48,6 +54,9 @@ class PaymentMatcherTest {
         assertTrue(PaymentMatcher.isGenericMerchant("服务通知"))
         assertFalse(PaymentMatcher.isGenericMerchant("美团"))
         assertEquals("美团外卖", PaymentMatcher.normalizeMerchant(" 美团 · 外卖 "))
+        assertEquals("曹红", PaymentMatcher.normalizeMerchant("曹红(*红)"))
+        assertEquals("曹红", PaymentMatcher.normalizeMerchant("扫二维码付款-给曹红"))
+        assertEquals("张三", PaymentMatcher.normalizeMerchant("转账给张三"))
     }
 
     @Test

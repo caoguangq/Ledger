@@ -91,7 +91,7 @@ test('high 自动入账并写镜像', async () => {
   const rows = await listTransactions(db, {});
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
-    type: 'expense', amount_cents: 2850, category_id: 'exp-food', note: '美团', occurred_at: '2026-12-25',
+    type: 'expense', amount_cents: 2850, category_id: 'exp-other', note: '美团', occurred_at: '2026-12-25',
   });
   expect(await getAutoCapture(db, 'c1')).toMatchObject({
     status: 'imported', transaction_ref: rows[0].id, merchant: '美团',

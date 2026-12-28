@@ -26,7 +26,7 @@ export interface AutoStatus {
   channelPrefs: Record<AutoChannel, boolean>;
 }
 
-export type SettingsTarget = 'accessibility' | 'notification' | 'appDetails';
+export type SettingsTarget = 'accessibility' | 'notification' | 'appDetails' | 'battery';
 
 export interface NativeAutoModule {
   addListener(eventName: 'onCapture', listener: () => void): { remove(): void };

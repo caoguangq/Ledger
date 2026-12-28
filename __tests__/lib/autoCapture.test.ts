@@ -32,6 +32,9 @@ test('通用商户与归一化', () => {
   expect(isGenericMerchant('服务通知')).toBe(true);
   expect(isGenericMerchant('美团')).toBe(false);
   expect(normalizeMerchant(' 美团 · 外卖 ')).toBe('美团外卖');
+  expect(normalizeMerchant('曹红(*红)')).toBe('曹红');
+  expect(normalizeMerchant('扫二维码付款-给曹红')).toBe('曹红');
+  expect(normalizeMerchant('转账给张三')).toBe('张三');
 });
 
 test('isSamePayment 规则', () => {
@@ -42,15 +45,21 @@ test('isSamePayment 规则', () => {
   expect(isSamePayment(base, { ...base, provider: 'alipay' })).toBe(false);
   expect(isSamePayment(base, { ...base, merchant: '饿了么' })).toBe(false);
   expect(isSamePayment(base, { ...base, merchant: '微信支付' })).toBe(true);
+  expect(
+    isSamePayment(
+      { ...base, merchant: '曹红(*红)' },
+      { ...base, occurredAtMs: base.occurredAtMs + 5_000, merchant: '扫二维码付款-给曹红' },
+    ),
+  ).toBe(true);
   expect(isSamePayment({ ...base, externalId: 'A' }, { ...base, externalId: 'B' })).toBe(false);
   expect(isSamePayment({ ...base, externalId: 'A' }, { ...base, externalId: 'A' })).toBe(true);
   expect(isSamePayment({ ...base, externalId: 'A' }, { ...base, externalId: '' })).toBe(true);
 });
 
-test('suggestCategoryId', () => {
-  expect(suggestCategoryId('美团')).toBe('exp-food');
-  expect(suggestCategoryId('滴滴出行')).toBe('exp-transport');
-  expect(suggestCategoryId('淘宝')).toBe('exp-shopping');
+test('suggestCategoryId 统一归为其他', () => {
+  expect(suggestCategoryId('美团')).toBe('exp-other');
+  expect(suggestCategoryId('滴滴出行')).toBe('exp-other');
+  expect(suggestCategoryId('淘宝')).toBe('exp-other');
   expect(suggestCategoryId('某个不认识的小店')).toBe('exp-other');
-  expect(suggestCategoryId('', '在美团外卖下单')).toBe('exp-food');
+  expect(suggestCategoryId('', '在美团外卖下单')).toBe('exp-other');
 });

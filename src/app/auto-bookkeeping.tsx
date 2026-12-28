@@ -204,9 +204,26 @@ export default function AutoBookkeepingScreen() {
   );
 
   const openSettings = useCallback(() => {
-    if (status.available) {
-      void autoBookkeepingNative.openSystemSettings('appDetails').catch(() => {});
-    }
+    if (!status.available) return;
+    Alert.alert(
+      '保持自动记账后台运行',
+      '红米 / 小米等机型清理后台、内存不足或重启后，可能会关闭无障碍服务并阻止服务自启动。请依次设置：\n1. 应用信息 → 自启动：允许\n2. 应用信息 → 省电策略：无限制\n3. 最近任务里锁定记账本\n4. 允许忽略电池优化\n否则退出记账本后可能漏记账。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '应用详情',
+          onPress: () => {
+            void autoBookkeepingNative.openSystemSettings('appDetails').catch(() => {});
+          },
+        },
+        {
+          text: '忽略电池优化',
+          onPress: () => {
+            void autoBookkeepingNative.openSystemSettings('battery').catch(() => {});
+          },
+        },
+      ],
+    );
   }, [status.available]);
 
   return (

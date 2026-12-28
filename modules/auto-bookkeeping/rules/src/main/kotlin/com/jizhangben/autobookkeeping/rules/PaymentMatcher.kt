@@ -6,8 +6,17 @@ object PaymentMatcher {
         "微信", "微信支付", "微信收款助手", "支付宝", "云闪付", "服务通知", "自动记账",
     )
 
+    private val MASKED_MERCHANT_SUFFIX = Regex("""[（(]\s*[*＊][^)）]*[)）]""")
+    private val MERCHANT_PUNCTUATION = Regex("""[\s·•:：()（）\-—_]""")
+    private val MERCHANT_PREFIX = Regex(
+        """^(扫二维码付款给|扫二维码付款|二维码付款给|二维码付款|扫码付款给|扫码付款|付款给|转账给|收款方|商户)""",
+    )
+
     fun normalizeMerchant(value: String): String =
-        value.trim().lowercase().replace(Regex("""[\s·•:：()（）]"""), "")
+        value.trim().lowercase()
+            .replace(MASKED_MERCHANT_SUFFIX, "")
+            .replace(MERCHANT_PUNCTUATION, "")
+            .replace(MERCHANT_PREFIX, "")
 
     fun isGenericMerchant(value: String): Boolean {
         val normalized = normalizeMerchant(value)

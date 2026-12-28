@@ -1,6 +1,7 @@
 package com.jizhangben.autobookkeeping
 
 import android.content.Context
+import android.util.Log
 import com.jizhangben.autobookkeeping.rules.CaptureDraft
 import com.jizhangben.autobookkeeping.rules.CaptureEngine
 
@@ -21,6 +22,8 @@ object AutoCaptureRuntime {
             val engine = CaptureEngine(store(appContext))
             engine.ingest(draft)
             listener?.invoke()
+        }.onFailure { error ->
+            Log.w("AutoBookkeeping", "ingest failed", error)
         }
     }
 

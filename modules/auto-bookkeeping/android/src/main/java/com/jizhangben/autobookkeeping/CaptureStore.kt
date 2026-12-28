@@ -17,9 +17,16 @@ class CaptureStore(context: Context) :
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(CREATE_TABLE)
+        db.execSQL(CREATE_INDEX_CANDIDATES)
+        db.execSQL(CREATE_INDEX_CREATED)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL(CREATE_INDEX_CANDIDATES)
+            db.execSQL(CREATE_INDEX_CREATED)
+        }
+    }
 
     override fun findCandidates(
         provider: CaptureProvider,
@@ -117,7 +124,7 @@ class CaptureStore(context: Context) :
 
     companion object {
         const val DB_NAME = "auto_capture.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
         private const val TABLE = "captures"
         private const val LIMIT = 500
         private const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
@@ -135,9 +142,11 @@ class CaptureStore(context: Context) :
               raw_text TEXT NOT NULL,
               created_at_ms INTEGER NOT NULL,
               updated_at_ms INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_captures_candidates ON captures(provider, amount_cents, updated_at_ms);
-            CREATE INDEX IF NOT EXISTS idx_captures_created ON captures(created_at_ms);
+            )
         """
+        private const val CREATE_INDEX_CANDIDATES =
+            "CREATE INDEX IF NOT EXISTS idx_captures_candidates ON captures(provider, amount_cents, updated_at_ms)"
+        private const val CREATE_INDEX_CREATED =
+            "CREATE INDEX IF NOT EXISTS idx_captures_created ON captures(created_at_ms)"
     }
 }

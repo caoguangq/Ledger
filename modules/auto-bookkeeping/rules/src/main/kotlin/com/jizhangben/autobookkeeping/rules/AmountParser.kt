@@ -43,7 +43,7 @@ object AmountParser {
         return if (preferredValues.size == 1) preferredValues.first() else null
     }
 
-    private fun parseCents(raw: String): Long? {
+    fun parseCents(raw: String): Long? {
         val clean = raw.replace(",", "")
         val parts = clean.split(".")
         val whole = parts[0].toLongOrNull() ?: return null

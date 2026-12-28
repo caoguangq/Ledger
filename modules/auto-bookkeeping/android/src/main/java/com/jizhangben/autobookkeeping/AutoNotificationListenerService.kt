@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import com.jizhangben.autobookkeeping.rules.CaptureSource
 import com.jizhangben.autobookkeeping.rules.NotificationParser
 import com.jizhangben.autobookkeeping.rules.PackageProviders
@@ -34,8 +35,15 @@ class AutoNotificationListenerService : NotificationListenerService() {
         val key = "${sbn.packageName}|$title|$text"
         if (!signatures.shouldProcess(key, now)) return
 
-        val draft = NotificationParser.detect(sbn.packageName, title, text, now) ?: return
+        val draft = NotificationParser.detect(sbn.packageName, title, text, now)
+        Log.d("AutoBookkeeping", "notification pkg=${sbn.packageName} matched=${draft != null}")
+        if (draft == null) return
         AutoCaptureRuntime.ingest(applicationContext, draft)
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        AutoKeepAliveService.start(applicationContext)
     }
 
     override fun onListenerDisconnected() {

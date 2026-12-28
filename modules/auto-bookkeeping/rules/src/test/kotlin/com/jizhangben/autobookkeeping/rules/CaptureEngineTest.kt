@@ -86,4 +86,28 @@ class CaptureEngineTest {
         assertEquals(1_050_000, result.createdAtMs)
         assertEquals(1_050_000, result.updatedAtMs)
     }
+
+    @Test
+    fun `wechat success page and bill detail for same payment merge into one capture`() {
+        val repo = FakeRepo()
+        val engine = CaptureEngine(repo, idGenerator = { "c1" })
+        val success = engine.ingest(
+            CaptureDraft(
+                CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.HIGH, 1, "曹红", 1_000_000, "", "success page",
+            ),
+            1_000_000,
+        )
+        val bill = engine.ingest(
+            CaptureDraft(
+                CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.HIGH, 1, "曹红", 995_000,
+                "10001073012026122600160426673187", "bill page",
+            ),
+            995_000,
+        )
+        assertEquals(1, repo.items.size)
+        assertEquals(success.id, bill.id)
+        assertEquals("10001073012026122600160426673187", bill.externalId)
+        assertEquals(995_000, bill.occurredAtMs)
+        assertEquals(Confidence.HIGH, bill.confidence)
+    }
 }

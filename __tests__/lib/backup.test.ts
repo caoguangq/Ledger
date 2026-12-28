@@ -1,11 +1,12 @@
 import { buildBackup, parseBackup } from '../../src/lib/backup';
+import { SCHEMA_VERSION } from '../../src/db/schema';
 
 const category = { id: 'exp-food', name: '餐饮', icon: '🍜', color: '#10B981', type: 'expense' as const, sort_order: 1, is_builtin: 1 };
 const tx = { id: 't1', type: 'expense' as const, amount_cents: 2800, category_id: 'exp-food', note: '', occurred_at: '2026-12-03', created_at: '2026-12-03T12:00:00Z', updated_at: '2026-12-03T12:00:00Z' };
 
 test('构建与解析往返一致', () => {
   const data = buildBackup({ categories: [category], transactions: [tx], settings: { monthly_budget_cents: '400000' }, exportedAt: '2026-12-03T00:00:00Z' });
-  const parsed = parseBackup(JSON.stringify(data), 2);
+  const parsed = parseBackup(JSON.stringify(data), SCHEMA_VERSION);
   expect(parsed.ok).toBe(true);
   if (parsed.ok) expect(parsed.data.transactions).toHaveLength(1);
 });

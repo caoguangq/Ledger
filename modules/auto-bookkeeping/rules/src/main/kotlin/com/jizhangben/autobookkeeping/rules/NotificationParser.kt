@@ -3,7 +3,7 @@ package com.jizhangben.autobookkeeping.rules
 object NotificationParser {
     private val EXPENSE_WORDS = listOf("支付", "付款", "消费", "扣款", "支出", "已支付", "付款成功")
     private val EXCLUDED_WORDS = listOf(
-        "收款", "到账", "入账", "收到", "红包", "退款", "优惠", "立减", "代金券", "领取", "验证码",
+        "收款到账", "收款成功", "到账", "入账", "收到", "红包", "退款", "优惠", "立减", "代金券", "领取", "验证码",
     )
     private val GENERIC_TITLES = setOf(
         "微信", "微信支付", "微信收款助手", "支付宝", "云闪付", "服务通知",

@@ -27,7 +27,7 @@ test('重复迁移幂等', async () => {
   db.close();
 });
 
-test('v1 数据库升级到 v2 创建 auto_captures 且保留旧数据', async () => {
+test('v1 数据库升级到最新版本创建 auto_captures 且保留旧数据', async () => {
   const db = makeTestDb();
   await db.execAsync(`
     CREATE TABLE categories (
@@ -63,7 +63,71 @@ test('v1 数据库升级到 v2 创建 auto_captures 且保留旧数据', async (
   expect((await db.getAllAsync<{ id: string }>('SELECT id FROM transactions')).map((r) => r.id)).toEqual(['old']);
   expect(await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key='k'")).toEqual({ value: 'v' });
   const v = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  expect(v?.user_version).toBe(2);
+  expect(v?.user_version).toBe(SCHEMA_VERSION);
+  db.close();
+});
+
+test('v2 升级到 v3 只把未手动改过的自动入账流水归到其他', async () => {
+  const db = makeTestDb();
+  await db.execAsync(`
+    CREATE TABLE categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      color TEXT NOT NULL,
+      type TEXT NOT NULL CHECK(type IN ('expense','income')),
+      sort_order INTEGER NOT NULL,
+      is_builtin INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE transactions (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL CHECK(type IN ('expense','income')),
+      amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+      category_id TEXT NOT NULL REFERENCES categories(id),
+      note TEXT NOT NULL DEFAULT '',
+      occurred_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE auto_captures (
+      id TEXT PRIMARY KEY,
+      source TEXT NOT NULL,
+      channels TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      confidence TEXT NOT NULL CHECK(confidence IN ('high','low')),
+      policy TEXT NOT NULL CHECK(policy IN ('auto','confirm')),
+      status TEXT NOT NULL CHECK(status IN ('pending','imported','confirmed','dismissed','duplicate')),
+      amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+      merchant TEXT NOT NULL DEFAULT '',
+      occurred_at_ms INTEGER NOT NULL,
+      external_id TEXT NOT NULL DEFAULT '',
+      raw_text TEXT NOT NULL DEFAULT '',
+      transaction_ref TEXT,
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+    INSERT INTO categories VALUES ('exp-food','餐饮','🍜','#10B981','expense',1,1);
+    INSERT INTO categories VALUES ('exp-other','其他','⋯','#94A3B8','expense',12,1);
+    INSERT INTO transactions VALUES ('auto','expense',2390,'exp-food','美团','2026-12-26','x','x');
+    INSERT INTO transactions VALUES ('edited','expense',1000,'exp-food','手动改过','2026-12-26','x','y');
+    INSERT INTO transactions VALUES ('confirmed','expense',500,'exp-food','确认过','2026-12-26','x','x');
+    INSERT INTO transactions VALUES ('manual','expense',500,'exp-food','手动','2026-12-26','x','x');
+    INSERT INTO auto_captures VALUES ('c1','accessibility','accessibility','wechat','high','auto','imported',2390,'美团',1,'','','auto',1,1);
+    INSERT INTO auto_captures VALUES ('c2','accessibility','accessibility','wechat','high','auto','imported',1000,'美团',1,'','','edited',1,1);
+    INSERT INTO auto_captures VALUES ('c3','accessibility','accessibility','wechat','high','auto','confirmed',500,'美团',1,'','','confirmed',1,1);
+    PRAGMA user_version = 2;
+  `);
+
+  await migrate(db);
+
+  const rows = await db.getAllAsync<{ id: string; category_id: string }>('SELECT id, category_id FROM transactions ORDER BY id');
+  expect(rows).toEqual([
+    { id: 'auto', category_id: 'exp-other' },
+    { id: 'confirmed', category_id: 'exp-food' },
+    { id: 'edited', category_id: 'exp-food' },
+    { id: 'manual', category_id: 'exp-food' },
+  ]);
   db.close();
 });
 
