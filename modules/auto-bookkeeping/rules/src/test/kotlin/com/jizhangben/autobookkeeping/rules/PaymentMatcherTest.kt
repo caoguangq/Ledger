@@ -45,6 +45,13 @@ class PaymentMatcherTest {
         assertFalse(PaymentMatcher.isSamePayment(stored(externalId = "A"), draft(externalId = "B")))
         assertTrue(PaymentMatcher.isSamePayment(stored(externalId = "A"), draft(externalId = "A")))
         assertTrue(PaymentMatcher.isSamePayment(stored(externalId = "A"), draft(externalId = "")))
+        assertTrue(PaymentMatcher.isSamePayment(stored(merchant = "收)"), draft(merchant = "誉道食堂（慧谷店）")))
+        assertTrue(
+            PaymentMatcher.isSamePayment(
+                stored(externalId = "A", merchant = "美团"),
+                draft(externalId = "A", merchant = "饿了么"),
+            ),
+        )
     }
 
     @Test
@@ -53,6 +60,8 @@ class PaymentMatcherTest {
         assertTrue(PaymentMatcher.isGenericMerchant("微信支付"))
         assertTrue(PaymentMatcher.isGenericMerchant("服务通知"))
         assertFalse(PaymentMatcher.isGenericMerchant("美团"))
+        assertTrue(PaymentMatcher.isGenericMerchant("收)"))
+        assertTrue(PaymentMatcher.isGenericMerchant("月"))
         assertEquals("美团外卖", PaymentMatcher.normalizeMerchant(" 美团 · 外卖 "))
         assertEquals("曹红", PaymentMatcher.normalizeMerchant("曹红(*红)"))
         assertEquals("曹红", PaymentMatcher.normalizeMerchant("扫二维码付款-给曹红"))

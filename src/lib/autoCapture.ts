@@ -35,7 +35,8 @@ export function normalizeMerchant(value: string): string {
 
 export function isGenericMerchant(value: string): boolean {
   const normalized = normalizeMerchant(value);
-  return normalized === '' || GENERIC_MERCHANTS.has(normalized);
+  // 单字商户名基本是 OCR 噪声（如「收)」「月」），不能用来区分付款。
+  return normalized.length < 2 || GENERIC_MERCHANTS.has(normalized);
 }
 
 export function displayMerchant(merchant: string, provider: CaptureProvider): string {
@@ -74,6 +75,7 @@ export function isSamePayment(a: PaymentIdentity, b: PaymentIdentity): boolean {
   if (a.provider !== b.provider || a.amountCents !== b.amountCents) return false;
   if (Math.abs(a.occurredAtMs - b.occurredAtMs) > MATCH_WINDOW_MS) return false;
   if (a.externalId !== '' && b.externalId !== '' && a.externalId !== b.externalId) return false;
+  if (a.externalId !== '' && a.externalId === b.externalId) return true;
   if (
     !isGenericMerchant(a.merchant) &&
     !isGenericMerchant(b.merchant) &&

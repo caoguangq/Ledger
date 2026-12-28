@@ -110,4 +110,29 @@ class CaptureEngineTest {
         assertEquals(995_000, bill.occurredAtMs)
         assertEquals(Confidence.HIGH, bill.confidence)
     }
+
+    @Test
+    fun `success page icon noise still merges with bill detail and keeps real merchant`() {
+        val repo = FakeRepo()
+        val engine = CaptureEngine(repo, idGenerator = { "c1" })
+        engine.ingest(
+            CaptureDraft(
+                CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.HIGH, 1628, "收)", 1_000_000, "", "success page",
+            ),
+            1_000_000,
+        )
+        val bill = engine.ingest(
+            CaptureDraft(
+                CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.LOW, 1628, "誉道食堂（慧谷店）", 1_004_000,
+                "4200003264202612254890166031", "bill page",
+            ),
+            1_004_000,
+        )
+        assertEquals(1, repo.items.size)
+        assertEquals("c1", bill.id)
+        assertEquals("誉道食堂（慧谷店）", bill.merchant)
+        assertEquals(Confidence.HIGH, bill.confidence)
+        assertEquals(1_000_000, bill.occurredAtMs)
+        assertEquals("4200003264202612254890166031", bill.externalId)
+    }
 }

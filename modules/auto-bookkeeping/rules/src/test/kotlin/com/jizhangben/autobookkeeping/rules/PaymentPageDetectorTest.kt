@@ -180,6 +180,18 @@ class PaymentPageDetectorTest {
     }
 
 
+    @Test
+    fun `wechat success page ignores merchant icon artifact with unbalanced bracket`() {
+        val texts = listOf(
+            "支付成功", "¥16.28", "收)", "誉道食堂（慧谷店）", "支付方式", "零钱通",
+            "交易单号", "4200003264202612254890166031",
+        )
+        val d = PaymentPageDetector.detect("com.tencent.mm", texts, false, 1000)!!
+        assertEquals(1628L, d.amountCents)
+        assertEquals("誉道食堂（慧谷店）", d.merchant)
+        assertEquals("4200003264202612254890166031", d.externalId)
+    }
+
     private fun alipayTime(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int): Long {
         val calendar = java.util.Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"))
         calendar.clear()

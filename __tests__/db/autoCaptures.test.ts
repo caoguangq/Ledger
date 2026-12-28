@@ -68,6 +68,26 @@ test('确认待确认记录：写 transaction、改状态、二次确认不重�
   db.close();
 });
 
+test('确认待确认记录时发现同笔已入账则标记 duplicate，不再写 transaction', async () => {
+  const db = makeTestDb();
+  await migrate(db);
+  await insertAutoCapture(db, capture('cap-auto', {
+    status: 'imported', confidence: 'high', policy: 'auto', transaction_ref: 'tx-existing',
+    amount_cents: 1628, merchant: '收)', occurred_at_ms: T1,
+  }));
+  await insertAutoCapture(db, capture('cap-pending', {
+    amount_cents: 1628, merchant: '誉道食堂（慧谷店）', occurred_at_ms: T1 + 5_000,
+    external_id: '4200003264202612254890166031',
+  }));
+
+  const txId = await confirmPendingCapture(db, 'cap-pending', 'exp-other', '2026-12-28T07:22:00Z');
+
+  expect(txId).toBe('');
+  expect(await db.getAllAsync('SELECT id FROM transactions')).toHaveLength(0);
+  expect(await getAutoCapture(db, 'cap-pending')).toMatchObject({ status: 'duplicate', transaction_ref: null });
+  db.close();
+});
+
 test('忽略后不能再确认，忽略不存在记录幂等', async () => {
   const db = makeTestDb();
   await migrate(db);

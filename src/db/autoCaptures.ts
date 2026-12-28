@@ -1,4 +1,4 @@
-import { captureNote } from '../lib/autoCapture';
+import { captureNote, isSamePayment } from '../lib/autoCapture';
 import { toLocalDateString } from '../lib/dates';
 import { newId } from '../lib/id';
 import { insertTransaction } from './transactions';
@@ -111,6 +111,37 @@ export async function confirmPendingCapture(
     const row = await getAutoCapture(txn, id);
     if (!row) throw new Error('记录不存在');
     if (row.status !== 'pending') throw new Error('这笔记录已处理');
+
+    const confirmedRows = await txn.getAllAsync<AutoCapture>(
+      "SELECT * FROM auto_captures WHERE status IN ('imported','confirmed') AND provider = ? AND amount_cents = ?",
+      [row.provider, row.amount_cents],
+    );
+    const existing = confirmedRows.find((other) =>
+      isSamePayment(
+        {
+          provider: other.provider,
+          amountCents: other.amount_cents,
+          occurredAtMs: other.occurred_at_ms,
+          externalId: other.external_id,
+          merchant: other.merchant,
+        },
+        {
+          provider: row.provider,
+          amountCents: row.amount_cents,
+          occurredAtMs: row.occurred_at_ms,
+          externalId: row.external_id,
+          merchant: row.merchant,
+        },
+      ),
+    );
+    if (existing) {
+      // 同笔付款已自动入账：把这条待确认标记为疑似重复，避免确认后多出一条流水。
+      await txn.runAsync(
+        "UPDATE auto_captures SET status = 'duplicate', transaction_ref = NULL WHERE id = ? AND status = 'pending'",
+        [id],
+      );
+      return;
+    }
 
     transactionId = newId();
     await insertTransaction(txn, {

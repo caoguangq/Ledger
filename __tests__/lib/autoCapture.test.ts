@@ -31,6 +31,8 @@ test('通用商户与归一化', () => {
   expect(isGenericMerchant('支付宝')).toBe(true);
   expect(isGenericMerchant('服务通知')).toBe(true);
   expect(isGenericMerchant('美团')).toBe(false);
+  expect(isGenericMerchant('收)')).toBe(true);
+  expect(isGenericMerchant('月')).toBe(true);
   expect(normalizeMerchant(' 美团 · 外卖 ')).toBe('美团外卖');
   expect(normalizeMerchant('曹红(*红)')).toBe('曹红');
   expect(normalizeMerchant('扫二维码付款-给曹红')).toBe('曹红');
@@ -45,6 +47,8 @@ test('isSamePayment 规则', () => {
   expect(isSamePayment(base, { ...base, provider: 'alipay' })).toBe(false);
   expect(isSamePayment(base, { ...base, merchant: '饿了么' })).toBe(false);
   expect(isSamePayment(base, { ...base, merchant: '微信支付' })).toBe(true);
+  expect(isSamePayment({ ...base, merchant: '收)' }, { ...base, merchant: '誉道食堂（慧谷店）' })).toBe(true);
+  expect(isSamePayment({ ...base, externalId: 'A', merchant: '美团' }, { ...base, externalId: 'A', merchant: '饿了么' })).toBe(true);
   expect(
     isSamePayment(
       { ...base, merchant: '曹红(*红)' },

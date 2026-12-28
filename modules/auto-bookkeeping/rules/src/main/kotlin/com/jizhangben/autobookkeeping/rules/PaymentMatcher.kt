@@ -20,7 +20,8 @@ object PaymentMatcher {
 
     fun isGenericMerchant(value: String): Boolean {
         val normalized = normalizeMerchant(value)
-        return normalized.isEmpty() || normalized in GENERIC_MERCHANTS
+        // 单字商户名基本是 OCR 噪声（如「收)」「月」），不能用来区分付款。
+        return normalized.length < 2 || normalized in GENERIC_MERCHANTS
     }
 
     fun isSamePayment(existing: StoredCapture, incoming: CaptureDraft): Boolean {
@@ -29,6 +30,7 @@ object PaymentMatcher {
         if (existing.externalId.isNotEmpty() && incoming.externalId.isNotEmpty() && existing.externalId != incoming.externalId) {
             return false
         }
+        if (existing.externalId.isNotEmpty() && existing.externalId == incoming.externalId) return true
         if (
             !isGenericMerchant(existing.merchant) &&
             !isGenericMerchant(incoming.merchant) &&

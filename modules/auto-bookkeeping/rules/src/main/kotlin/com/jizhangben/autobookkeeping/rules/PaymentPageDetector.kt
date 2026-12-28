@@ -302,11 +302,19 @@ object PaymentPageDetector {
             .trim()
     }
 
+    /** 商户头像/图标 OCR 常产生「收)」这类只有单边括号的碎片，不能当商户名。 */
+    private fun hasBalancedBrackets(value: String): Boolean {
+        val open = value.count { it == '(' || it == '（' }
+        val close = value.count { it == ')' || it == '）' }
+        return open == close
+    }
+
     private fun isValidBillMerchant(candidate: String): Boolean {
         if (candidate.length < 2 || candidate.length > 30) return false
         if (candidate in MERCHANT_PLACEHOLDERS) return false
         if (candidate.none { it.isLetter() }) return false
         if (DATE_TIME_LIKE.containsMatchIn(candidate) || SPEED_LIKE.matches(candidate.trim())) return false
+        if (!hasBalancedBrackets(candidate)) return false
         if (AMOUNT_ONLY.matches(candidate) || BILL_AMOUNT.matches(candidate)) return false
         if (BILL_CHROME_WORDS.any { candidate.contains(it) }) return false
         val normalized = candidate.lowercase().replace(Regex("""[\s·•:：()（）]"""), "")
@@ -372,6 +380,7 @@ object PaymentPageDetector {
         if (candidate.isEmpty() || candidate.length > 40) return false
         if (candidate in MERCHANT_PLACEHOLDERS) return false
         if (DATE_TIME_LIKE.containsMatchIn(candidate) || SPEED_LIKE.matches(candidate.trim())) return false
+        if (!hasBalancedBrackets(candidate)) return false
         val normalized = candidate.lowercase().replace(Regex("""[\s·•:：()（）]"""), "")
         if (normalized in GENERIC_MERCHANTS) return false
         if (AMOUNT_ONLY.matches(candidate)) return false
