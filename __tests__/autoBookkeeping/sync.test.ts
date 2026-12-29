@@ -180,6 +180,24 @@ test('不误判重复：具体商户不同则两条都入账', async () => {
   db.close();
 });
 
+test('某条 capture 同步异常不会阻塞后续 capture', async () => {
+  const db = await setup();
+  const { bridge } = makeBridge([
+    cap('c1'),
+    cap('c2', { occurredAtMs: T + 1000, createdAtMs: T + 1000 }),
+  ]);
+  const txSpy = jest.spyOn(db, 'withExclusiveTransactionAsync').mockRejectedValueOnce(new Error('boom'));
+  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const result = await syncCaptures(db, bridge, NOW);
+  expect(result.insertedTransactions).toBe(1);
+  expect(await listTransactions(db, {})).toHaveLength(1);
+  expect(await getAutoCapture(db, 'c1')).toBeNull();
+  expect(await getAutoCapture(db, 'c2')).toMatchObject({ status: 'imported' });
+  txSpy.mockRestore();
+  warnSpy.mockRestore();
+  db.close();
+});
+
 test('分类缺失时回退，全部支出分类都缺失时保留 pending 不崩溃', async () => {
   const db = await setup();
   await db.runAsync("DELETE FROM categories WHERE id IN ('exp-food','exp-other')");

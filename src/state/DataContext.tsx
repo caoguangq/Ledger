@@ -50,7 +50,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         .then((result) => {
           if (active && result.changed) refresh();
         })
-        .catch(() => {});
+        .catch((error: unknown) => {
+          console.warn('自动记账同步失败', error);
+        });
     };
     run();
     const unsubscribe = autoBookkeepingNative.onCapture(run);

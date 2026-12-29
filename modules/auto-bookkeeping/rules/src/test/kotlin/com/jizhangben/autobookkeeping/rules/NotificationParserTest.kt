@@ -46,4 +46,20 @@ class NotificationParserTest {
         assertEquals(1L, d.amountCents)
         assertEquals("", d.merchant)
     }
+
+    @Test
+    fun `rejects failed pending or amount-only notifications under generic title`() {
+        assertNull(NotificationParser.detect("com.tencent.mm", "微信支付", "支付失败 ¥28.50", 1))
+        assertNull(NotificationParser.detect("com.tencent.mm", "微信支付", "待支付 28.50 元", 1))
+        assertNull(NotificationParser.detect("com.tencent.mm", "微信支付", "28.50 元", 1))
+        assertNull(NotificationParser.detect("com.tencent.mm", "美团", "支付失败 28.50 元", 1))
+    }
+
+    @Test
+    fun `generic payment titles do not become specific merchants`() {
+        val a = NotificationParser.detect("com.tencent.mm", "微信支付凭证", "已支付 28.50 元", 1)!!
+        assertEquals("", a.merchant)
+        val b = NotificationParser.detect("com.tencent.mm", "支付成功", "已支付 28.50 元", 1)!!
+        assertEquals("", b.merchant)
+    }
 }

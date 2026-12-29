@@ -45,12 +45,14 @@ object PaymentPageDetector {
         "团购", "外卖", "便宜", "查看", "订单", "扣费", "退款", "商品", "商户", "收单机构",
         "支付方式", "支付时间", "当前状态", "交易单号", "商户单号", "交易服务", "对订单有疑惑",
         "发起群收款", "电子凭证", "在此商户的交易", "管理扣费服务", "更多",
-        "摇一摇", "完成", "联系人", "现在", "正在加载", "留言", "复购",
+        "摇一摇", "完成", "联系人", "现在", "正在加载", "留言", "复购", "备注", "单号",
         "使用零钱支付", "使用零钱通支付", "使用经营账户支付", "通过零钱通扣款", "微信支付凭证",
     )
     private val MERCHANT_MASK_SUFFIX = Regex("""[（(]\s*[*＊][^)）]*[)）]\s*$""")
     private val DATE_TIME_LIKE = Regex("""\d{4}\s*[年\-/]\s*\d{1,2}\s*[月\-/]\s*\d{1,2}|\d{1,2}\s*[:：]\s*\d{2}""")
     private val SPEED_LIKE = Regex("""(?i)\d+(?:\.\d+)?\s*(?:kb|mb|gb)/s|^kb/s$""")
+    private val BILL_PAGE_SIGNALS = listOf("支付时间", "当前状态")
+    private val MERCHANT_NOISE = setOf("单号", "备注", "商户单号", "交易单号", "订单号")
     private val MERCHANT_UI_PREFIX = Regex(
         """^(扫二维码付款[-\s]*给?|扫码付款[-\s]*给?|二维码付款[-\s]*给?|付款给|转账给|收款方|商户)\s*[:：]?\s*""",
     )
@@ -76,10 +78,9 @@ object PaymentPageDetector {
         }
         if (provider == CaptureProvider.ALIPAY) {
             detectAlipayBillDetail(provider, texts, combined, compact, nowMs)?.let { return it }
-            // 结构化的支付宝账单页若已超出自动/待确认时间窗，不做普通成功页兜底，避免误判。
-            if (looksLikeAlipayBillPage(texts)) return null
         }
-        if (looksLikeNonPaymentBillPage(texts)) return null
+        // 账单详情页即使超出时间窗或 OCR 漏标签也不能落入普通成功页：否则会被当成当前时间的新付款自动入账。
+        if (hasBillPageSignals(texts) || looksLikeAlipayBillPage(texts) || looksLikeNonPaymentBillPage(texts)) return null
         if (EXCLUDED_WORDS.any { combined.contains(it) || compact.contains(it) }) return null
         val hasSuccessWord = SUCCESS_WORDS.any { combined.contains(it) || compact.contains(it) }
         // 微信支付成功页的“支付成功”文字可能被通知横幅遮挡，OCR 只读到“摇一摇，有优惠”和“完成”。
@@ -268,6 +269,13 @@ object PaymentPageDetector {
         return values.keys.first()
     }
 
+    /** 账单页的强特征字段（支付时间/当前状态），出现即不再走普通成功页分支；交易单号在成功页也可能出现，不能单独作为依据。 */
+    private fun hasBillPageSignals(texts: List<String>): Boolean {
+        return texts.any { line ->
+            BILL_PAGE_SIGNALS.any { line.contains(it) }
+        }
+    }
+
     private fun looksLikeNonPaymentBillPage(texts: List<String>): Boolean {
         val hasBillTitle = texts.any { it.trim() == "账单详情" }
         val hasPaymentTime = texts.any { it.contains("支付时间") }
@@ -311,7 +319,7 @@ object PaymentPageDetector {
 
     private fun isValidBillMerchant(candidate: String): Boolean {
         if (candidate.length < 2 || candidate.length > 30) return false
-        if (candidate in MERCHANT_PLACEHOLDERS) return false
+        if (candidate in MERCHANT_PLACEHOLDERS || candidate in MERCHANT_NOISE) return false
         if (candidate.none { it.isLetter() }) return false
         if (DATE_TIME_LIKE.containsMatchIn(candidate) || SPEED_LIKE.matches(candidate.trim())) return false
         if (!hasBalancedBrackets(candidate)) return false
@@ -365,8 +373,8 @@ object PaymentPageDetector {
 
     private fun extractMerchant(texts: List<String>): String {
         for ((index, line) in texts.withIndex()) {
-            val label = MERCHANT_LABELS.firstOrNull { line.contains(it) } ?: continue
-            val sameLine = line.substringAfter(label).trim().trimStart(':', '：', ' ')
+            val match = matchMerchantLabel(line) ?: continue
+            val sameLine = match.second
             val candidate = if (sameLine.isNotEmpty()) sameLine else texts.getOrNull(index + 1)?.trim().orEmpty()
             if (isValidMerchant(candidate)) {
                 val cleaned = cleanMerchant(candidate)
@@ -376,9 +384,23 @@ object PaymentPageDetector {
         return ""
     }
 
+    /** 只接受「标签本身」或「标签 + 分隔符/空格 + 值」，避免 商户单号/收款方备注 被拆成 单号/备注。 */
+    private fun matchMerchantLabel(line: String): Pair<String, String>? {
+        val trimmed = line.trim()
+        for (label in MERCHANT_LABELS) {
+            if (trimmed == label) return label to ""
+            if (!trimmed.startsWith(label)) continue
+            val rest = trimmed.substring(label.length)
+            if (rest.isNotEmpty() && (rest[0].isWhitespace() || rest[0] == ':' || rest[0] == '：')) {
+                return label to rest.trim().trimStart(':', '：', ' ')
+            }
+        }
+        return null
+    }
+
     private fun isValidMerchant(candidate: String): Boolean {
         if (candidate.isEmpty() || candidate.length > 40) return false
-        if (candidate in MERCHANT_PLACEHOLDERS) return false
+        if (candidate in MERCHANT_PLACEHOLDERS || candidate in MERCHANT_NOISE) return false
         if (DATE_TIME_LIKE.containsMatchIn(candidate) || SPEED_LIKE.matches(candidate.trim())) return false
         if (!hasBalancedBrackets(candidate)) return false
         val normalized = candidate.lowercase().replace(Regex("""[\s·•:：()（）]"""), "")

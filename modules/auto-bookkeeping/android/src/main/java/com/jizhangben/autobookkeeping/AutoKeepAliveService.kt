@@ -1,15 +1,21 @@
 package com.jizhangben.autobookkeeping
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.util.Log
+import com.google.android.accessibility.selecttospeak.SelectToSpeakService
+import com.jizhangben.autobookkeeping.rules.CaptureSource
 
 /**
  * 轻量前台服务：让系统把记账本进程视为前台服务，降低微信/支付宝返回后进程被低内存清理的概率。
@@ -77,8 +83,16 @@ class AutoKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 4201
 
         fun sync(context: Context) {
-            val prefs = AutoBookkeepingPreferences(context).channelPrefs()
-            if (prefs.values.any { it }) start(context) else stop(context)
+            val ctx = context.applicationContext
+            val prefs = AutoBookkeepingPreferences(ctx)
+            val accessibility = prefs.isEnabled(CaptureSource.ACCESSIBILITY) &&
+                AutoCapturePermissions.isAccessibilityEnabled(ctx)
+            val notification = prefs.isEnabled(CaptureSource.NOTIFICATION) &&
+                AutoCapturePermissions.isNotificationListenerEnabled(ctx)
+            val sms = prefs.isEnabled(CaptureSource.SMS) &&
+                AutoCapturePermissions.isSmsPermissionGranted(ctx)
+            val effective = accessibility || notification || sms
+            if (effective) start(ctx) else stop(ctx)
         }
 
         fun start(context: Context) {
@@ -98,6 +112,40 @@ class AutoKeepAliveService : Service() {
         fun stop(context: Context) {
             val appContext = context.applicationContext
             runCatching { appContext.stopService(Intent(appContext, AutoKeepAliveService::class.java)) }
+        }
+    }
+}
+/** 系统权限检测：保活服务与模块共用，避免“偏好开启但系统未授权”时仍启动前台通知。 */
+internal object AutoCapturePermissions {
+    fun isSmsPermissionGranted(context: Context): Boolean {
+        return context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun isAccessibilityEnabled(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        val name = SelectToSpeakService::class.java.name
+        val component = ComponentName(context, SelectToSpeakService::class.java)
+        return enabled.split(':').any {
+            it.equals(component.flattenToString(), ignoreCase = true) ||
+                it.equals(component.flattenToShortString(), ignoreCase = true) ||
+                (it.contains(context.packageName) && it.contains(name))
+        }
+    }
+
+    fun isNotificationListenerEnabled(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners",
+        ) ?: return false
+        val name = AutoNotificationListenerService::class.java.name
+        val component = ComponentName(context, AutoNotificationListenerService::class.java)
+        return enabled.split(':').any {
+            it.equals(component.flattenToString(), ignoreCase = true) ||
+                it.equals(component.flattenToShortString(), ignoreCase = true) ||
+                (it.contains(context.packageName) && it.contains(name))
         }
     }
 }

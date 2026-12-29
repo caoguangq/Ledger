@@ -5,8 +5,9 @@ object AmountParser {
     private val YUAN_REGEX = Regex("""([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元""")
     private val DEFAULT_EXCLUDED = listOf("优惠", "立减", "抵扣", "红包", "积分", "返现", "代金券", "原价")
     private val DEFAULT_PREFERRED = listOf("实付", "支付金额", "付款金额", "转账金额", "交易金额")
+    private const val LABEL_DISTANCE = 16
 
-    private data class Found(val cents: Long, val lineIndex: Int)
+    private data class Found(val cents: Long, val lineIndex: Int, val preferred: Boolean)
 
     fun extractAmountCents(
         texts: List<String>,
@@ -15,13 +16,13 @@ object AmountParser {
     ): Long? {
         val found = mutableListOf<Found>()
         for ((lineIndex, line) in texts.withIndex()) {
-            if (excludedLabels.any { line.contains(it) }) continue
-            val values = mutableListOf<String>()
-            SYMBOL_REGEX.findAll(line).forEach { values.add(it.groupValues[1]) }
-            YUAN_REGEX.findAll(line).forEach { values.add(it.groupValues[1]) }
-            for (raw in values) {
+            for ((start, raw) in collectAmounts(line)) {
                 val cents = parseCents(raw) ?: continue
-                found.add(Found(cents, lineIndex))
+                val excludedEnd = nearestLabelEnd(line, start, excludedLabels)
+                val preferredEnd = nearestLabelEnd(line, start, preferredLabels)
+                // 最近的前置标签是排除词（如“优惠 ¥2.00”）才丢弃该金额，不丢弃整行。
+                if (excludedEnd > preferredEnd) continue
+                found.add(Found(cents, lineIndex, preferredEnd >= 0))
             }
         }
         if (found.isEmpty()) return null
@@ -36,11 +37,37 @@ object AmountParser {
         if (preferredLines.isEmpty()) return null
 
         val preferredValues = found.filter { item ->
-            item.lineIndex in preferredLines ||
+            item.preferred ||
+                item.lineIndex in preferredLines ||
                 (item.lineIndex - 1) in preferredLines ||
                 (item.lineIndex + 1) in preferredLines
         }.map { it.cents }.distinct()
         return if (preferredValues.size == 1) preferredValues.first() else null
+    }
+
+    private fun collectAmounts(line: String): List<Pair<Int, String>> {
+        val result = mutableListOf<Pair<Int, String>>()
+        SYMBOL_REGEX.findAll(line).forEach { result.add(it.range.first to it.groupValues[1]) }
+        YUAN_REGEX.findAll(line).forEach { result.add(it.range.first to it.groupValues[1]) }
+        return result
+    }
+
+    /** 返回金额位置之前、距离不超过 LABEL_DISTANCE 的最近标签结束下标。 */
+    private fun nearestLabelEnd(line: String, amountStart: Int, labels: List<String>): Int {
+        var nearestEnd = -1
+        for (label in labels) {
+            var from = 0
+            while (from <= line.length) {
+                val index = line.indexOf(label, from)
+                if (index < 0) break
+                val end = index + label.length
+                if (end <= amountStart && amountStart - end <= LABEL_DISTANCE && end > nearestEnd) {
+                    nearestEnd = end
+                }
+                from = index + 1
+            }
+        }
+        return nearestEnd
     }
 
     fun parseCents(raw: String): Long? {

@@ -47,9 +47,14 @@ async function runSync(
   let changed = false;
 
   for (const capture of sorted) {
-    const outcome = await processCapture(db, capture, now);
-    insertedTransactions += outcome.insertedTransactions;
-    if (outcome.changed) changed = true;
+    try {
+      const outcome = await processCapture(db, capture, now);
+      insertedTransactions += outcome.insertedTransactions;
+      if (outcome.changed) changed = true;
+    } catch (error) {
+      // 单条失败不能阻塞后续 capture 的同步。
+      console.warn('自动记账同步失败', capture.id, error);
+    }
   }
 
   return { insertedTransactions, changed };

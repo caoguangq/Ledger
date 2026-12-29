@@ -14,6 +14,17 @@ class AmountParserTest {
     }
 
     @Test
+    fun `same line promotion amount does not drop the paid amount`() {
+        assertEquals(2850L, AmountParser.extractAmountCents(listOf("实付 ¥28.50，已优惠 ¥2.00")))
+        assertEquals(
+            2850L,
+            AmountParser.extractAmountCents(
+                listOf("支付成功 实付 ¥28.50 优惠 ¥2.00"),
+                preferredLabels = listOf("实付"),
+            ),
+        )
+    }
+    @Test
     fun `ambiguous amounts return null unless preferred label picks one`() {
         assertNull(AmountParser.extractAmountCents(listOf("支付成功", "¥28.50", "¥30.00")))
         assertEquals(2850L, AmountParser.extractAmountCents(listOf("¥30.00", "¥28.50", "实付金额")))

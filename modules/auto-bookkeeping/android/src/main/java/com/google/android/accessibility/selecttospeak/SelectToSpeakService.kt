@@ -30,7 +30,6 @@ class SelectToSpeakService : AccessibilityService() {
 
     private val pending = Runnable { inspectCurrentPage() }
 
-    private var activePackage: String? = null
     private var lastWindowClass: String? = null
     private var lastNonLauncherWindowClass: String? = null
     private var lastNonLauncherWindowAt = 0L
@@ -49,10 +48,10 @@ class SelectToSpeakService : AccessibilityService() {
         if (provider !in PackageProviders.accessibilityPackages) return
         if (!AutoBookkeepingPreferences(applicationContext).isEnabled(CaptureSource.ACCESSIBILITY)) return
 
-        activePackage = pkg
-        ocrAttempts = 0
-        eventGeneration += 1
+        // 只在新窗口时重置 OCR 次数，避免内容变化事件刷屏导致无限截屏 OCR。
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            ocrAttempts = 0
+            eventGeneration += 1
             event.className?.toString()?.takeIf { it.isNotBlank() }?.let { className ->
                 val now = SystemClock.uptimeMillis()
                 if (className.contains("LauncherUI", ignoreCase = true)) {
@@ -81,7 +80,7 @@ class SelectToSpeakService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        AutoKeepAliveService.start(applicationContext)
+        AutoKeepAliveService.sync(applicationContext)
     }
 
     override fun onInterrupt() = Unit
@@ -95,22 +94,29 @@ class SelectToSpeakService : AccessibilityService() {
 
     private fun inspectCurrentPage() {
         if (!AutoBookkeepingPreferences(applicationContext).isEnabled(CaptureSource.ACCESSIBILITY)) return
-        val root = rootInActiveWindow
-        val rootPkg = root?.packageName?.toString()
-        val pkg = rootPkg ?: activePackage ?: return
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: return
         val provider = PackageProviders.forPackage(pkg) ?: return
         if (provider !in PackageProviders.accessibilityPackages) return
 
         val texts = mutableListOf<String>()
         val editable = BooleanArray(1)
-        if (root != null) collect(root, 0, texts, editable)
+        collect(root, 0, texts, editable)
 
         if (texts.isEmpty()) {
-            if (rootPkg != null) activePackage = rootPkg
             inspectWithOcr(pkg)
             return
         }
-        processTexts(pkg, texts, editable[0])
+        val matched = processTexts(pkg, texts, editable[0])
+        // 节点文字可能只暴露按钮而缺少金额等主体内容，未命中且非输入页时补一次 OCR。
+        if (!matched && !editable[0] && isPaymentRelated(texts)) inspectWithOcr(pkg)
+    }
+
+    private fun isPaymentRelated(texts: List<String>): Boolean {
+        return texts.any {
+            it.contains("支付") || it.contains("付款") || it.contains("交易") || it.contains("账单") ||
+                it.contains("摇一摇") || it.trim().startsWith("完成")
+        }
     }
 
     private fun shouldSkipOcr(): Boolean {
@@ -124,17 +130,16 @@ class SelectToSpeakService : AccessibilityService() {
         if (shouldSkipOcr()) return
         if (ocrInFlight) return
 
+        if (ocrAttempts >= MAX_OCR_ATTEMPTS) return
         val now = SystemClock.uptimeMillis()
         val wait = lastOcrRequestAt + OCR_MIN_INTERVAL_MS - now
         if (wait > 0) {
-            if (ocrAttempts < MAX_OCR_RETRIES) {
-                ocrAttempts += 1
-                handler.removeCallbacks(pending)
-                handler.postDelayed(pending, wait)
-            }
+            handler.removeCallbacks(pending)
+            handler.postDelayed(pending, wait)
             return
         }
 
+        ocrAttempts += 1
         lastOcrRequestAt = now
         ocrInFlight = true
         val generation = eventGeneration
@@ -188,8 +193,7 @@ class SelectToSpeakService : AccessibilityService() {
     private fun finishOcrAttempt(succeeded: Boolean) {
         ocrInFlight = false
         if (succeeded) return
-        if (ocrAttempts >= MAX_OCR_RETRIES) return
-        ocrAttempts += 1
+        if (ocrAttempts >= MAX_OCR_ATTEMPTS) return
         handler.removeCallbacks(pending)
         handler.postDelayed(pending, OCR_RETRY_DELAY_MS)
     }
@@ -201,7 +205,7 @@ class SelectToSpeakService : AccessibilityService() {
             .addOnSuccessListener { result ->
                 bitmap.recycle()
                 ocrInFlight = false
-                val currentPkg = rootInActiveWindow?.packageName?.toString() ?: activePackage
+                val currentPkg = rootInActiveWindow?.packageName?.toString() ?: return@addOnSuccessListener
                 if (currentPkg != pkg) return@addOnSuccessListener
                 val lines = result.textBlocks
                     .flatMap { it.lines }
@@ -234,12 +238,9 @@ class SelectToSpeakService : AccessibilityService() {
         if (!signatures.shouldProcess(signatureKey, now)) return false
         val draft = PaymentPageDetector.detect(pkg, texts, editable, now)
         if (draft == null) {
-            val paymentRelated = texts.any {
-                it.contains("支付") || it.contains("付款") || it.contains("交易") || it.contains("账单")
-            }
-            if (paymentRelated) {
-                // 仅对疑似支付页记录未命中文本摘要，便于定位 OCR 差异。
-                Log.d(TAG, "inspect payment-miss pkg=$pkg lines=${texts.joinToString(" | ").take(500)}")
+            // 不记录页面原文，避免把密码/确认支付等页面文本写进 logcat。
+            if (isPaymentRelated(texts)) {
+                Log.d(TAG, "inspect payment-miss pkg=$pkg texts=${texts.size}")
             } else {
                 Log.d(TAG, "inspect pkg=$pkg texts=${texts.size} matched=false")
             }
@@ -276,7 +277,7 @@ class SelectToSpeakService : AccessibilityService() {
         private const val OCR_FOLLOW_UP_DELAY_MS = 800L
         private const val RECENT_WINDOW_CHANGE_MS = 2_500L
         private const val WINDOW_HANDOFF_MS = 600L
-        private const val MAX_OCR_RETRIES = 3
+        private const val MAX_OCR_ATTEMPTS = 6
         private const val OCR_MAX_WIDTH = 900
         private val SKIP_OCR_CLASS_MARKERS = listOf(
             "LauncherUI",

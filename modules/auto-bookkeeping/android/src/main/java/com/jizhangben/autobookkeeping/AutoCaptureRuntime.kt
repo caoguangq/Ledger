@@ -27,7 +27,7 @@ object AutoCaptureRuntime {
         }
     }
 
-    private fun store(context: Context): CaptureStore {
+    fun store(context: Context): CaptureStore {
         return store ?: synchronized(this) {
             store ?: CaptureStore(context).also { store = it }
         }

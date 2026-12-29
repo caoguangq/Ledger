@@ -43,7 +43,7 @@ class AutoNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        AutoKeepAliveService.start(applicationContext)
+        AutoKeepAliveService.sync(applicationContext)
     }
 
     override fun onListenerDisconnected() {

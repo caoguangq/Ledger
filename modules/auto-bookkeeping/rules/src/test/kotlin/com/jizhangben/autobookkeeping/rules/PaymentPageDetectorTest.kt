@@ -192,6 +192,38 @@ class PaymentPageDetectorTest {
         assertEquals("4200003264202612254890166031", d.externalId)
     }
 
+    @Test
+    fun `old bill page with missing labels never falls back to success page`() {
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))
+        try {
+            val paidAt = alipayTime(2026, 12, 20, 10, 0, 0)
+            val wechat = listOf("交易详情", "28.50", "支付成功", "支付时间", "2026-12-20 10:00:00")
+            assertNull(
+                PaymentPageDetector.detect("com.tencent.mm", wechat, false, paidAt + 8 * 24 * 60 * 60_000L),
+            )
+            val alipay = listOf("交易详情", "支付成功", "支出 28.50 元", "支付时间", "2026-12-20 10:00:00")
+            assertNull(
+                PaymentPageDetector.detect("com.eg.android.AlipayGphone", alipay, false, paidAt + 8 * 24 * 60 * 60_000L),
+            )
+        } finally {
+            TimeZone.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `merchant label matching does not turn order number or remark into merchant`() {
+        val texts = listOf(
+            "支付成功", "¥28.50", "商户单号", "20261225182547U80491529053127142",
+            "交易单号", "450000238202612255890895525", "收款方备注", "二维码收款",
+            "可在支持的商户扫码退款",
+        )
+        val d = PaymentPageDetector.detect("com.tencent.mm", texts, false, 1000)!!
+        assertEquals(2850L, d.amountCents)
+        assertEquals("", d.merchant)
+        assertEquals("450000238202612255890895525", d.externalId)
+    }
+
     private fun alipayTime(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int): Long {
         val calendar = java.util.Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"))
         calendar.clear()
