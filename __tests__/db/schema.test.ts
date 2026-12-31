@@ -131,6 +131,34 @@ test('v2 升级到 v3 只把未手动改过的自动入账流水归到其他', a
   db.close();
 });
 
+test('v3 升级到 v4 给旧 auto_captures 补默认 direction=expense', async () => {
+  const db = makeTestDb();
+  await db.execAsync(`
+    CREATE TABLE categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL, color TEXT NOT NULL, type TEXT NOT NULL, sort_order INTEGER NOT NULL, is_builtin INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE transactions (id TEXT PRIMARY KEY, type TEXT NOT NULL, amount_cents INTEGER NOT NULL, category_id TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', occurred_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE auto_captures (
+      id TEXT PRIMARY KEY, source TEXT NOT NULL, channels TEXT NOT NULL, provider TEXT NOT NULL,
+      confidence TEXT NOT NULL, policy TEXT NOT NULL, status TEXT NOT NULL, amount_cents INTEGER NOT NULL,
+      merchant TEXT NOT NULL DEFAULT '', occurred_at_ms INTEGER NOT NULL, external_id TEXT NOT NULL DEFAULT '',
+      raw_text TEXT NOT NULL DEFAULT '', transaction_ref TEXT, created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL
+    );
+    INSERT INTO auto_captures VALUES ('c1','accessibility','accessibility','wechat','high','auto','imported',2850,'美团',1,'','','tx',1,1);
+    PRAGMA user_version = 3;
+  `);
+
+  await migrate(db);
+
+  expect(await db.getFirstAsync<{ direction: string }>("SELECT direction FROM auto_captures WHERE id='c1'")).toEqual({ direction: 'expense' });
+  await db.runAsync(
+    "INSERT INTO auto_captures (id, source, channels, provider, confidence, policy, status, amount_cents, merchant, occurred_at_ms, external_id, raw_text, transaction_ref, created_at_ms, updated_at_ms, direction) VALUES ('c2','notification','notification','wechat','low','confirm','pending',520,'',2,'','',NULL,2,2,'income')",
+  );
+  expect(await db.getFirstAsync<{ direction: string }>("SELECT direction FROM auto_captures WHERE id='c2'")).toEqual({ direction: 'income' });
+  const v = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  expect(v?.user_version).toBe(SCHEMA_VERSION);
+  db.close();
+});
+
 test('分类查询按排序返回并可按类型过滤', async () => {
   const db = makeTestDb();
   await migrate(db);

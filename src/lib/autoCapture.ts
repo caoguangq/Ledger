@@ -1,4 +1,4 @@
-import type { CaptureProvider, CaptureSource } from '../db/types';
+import type { CaptureDirection, CaptureProvider, CaptureSource } from '../db/types';
 
 export const PROVIDER_LABELS: Record<CaptureProvider, string> = {
   wechat: '微信支付',
@@ -67,12 +67,19 @@ export interface PaymentIdentity {
   occurredAtMs: number;
   externalId: string;
   merchant: string;
+  direction: CaptureDirection;
 }
 
 const MATCH_WINDOW_MS = 120_000;
 
+/** 银行短信不区分支付 App，可与任意渠道的捕获互相消重；不同支付 App（微信/支付宝/云闪付）之间不互相消重。 */
+export function areProvidersCompatible(a: CaptureProvider, b: CaptureProvider): boolean {
+  return a === b || a === 'bank' || b === 'bank';
+}
+
 export function isSamePayment(a: PaymentIdentity, b: PaymentIdentity): boolean {
-  if (a.provider !== b.provider || a.amountCents !== b.amountCents) return false;
+  if (a.direction !== b.direction) return false;
+  if (!areProvidersCompatible(a.provider, b.provider) || a.amountCents !== b.amountCents) return false;
   if (Math.abs(a.occurredAtMs - b.occurredAtMs) > MATCH_WINDOW_MS) return false;
   if (a.externalId !== '' && b.externalId !== '' && a.externalId !== b.externalId) return false;
   if (a.externalId !== '' && a.externalId === b.externalId) return true;
@@ -86,7 +93,12 @@ export function isSamePayment(a: PaymentIdentity, b: PaymentIdentity): boolean {
   return true;
 }
 
-/** 自动记账识别到的订单不猜测分类，统一先归到「其他」，由用户在待确认或账本里自行调整。 */
-export function suggestCategoryId(_merchant: string, _rawText = ''): string {
-  return 'exp-other';
+/** 自动记账识别到的订单不猜测分类：支出统一归「其他」，收入含「红包」归红包，其余归其他。 */
+export function suggestCategoryId(
+  merchant: string,
+  rawText = '',
+  direction: CaptureDirection = 'expense',
+): string {
+  if (direction === 'expense') return 'exp-other';
+  return `${merchant}\n${rawText}`.includes('红包') ? 'inc-redpacket' : 'inc-other';
 }

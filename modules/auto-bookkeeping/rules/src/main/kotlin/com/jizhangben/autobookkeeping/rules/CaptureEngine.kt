@@ -3,7 +3,7 @@ package com.jizhangben.autobookkeeping.rules
 import java.util.UUID
 
 interface CaptureRepository {
-    fun findCandidates(provider: CaptureProvider, amountCents: Long, minUpdatedAtMs: Long): List<StoredCapture>
+    fun findCandidates(amountCents: Long, minUpdatedAtMs: Long): List<StoredCapture>
     fun upsert(capture: StoredCapture)
 }
 
@@ -13,7 +13,7 @@ class CaptureEngine(
     private val windowMs: Long = 120_000L,
 ) {
     fun ingest(draft: CaptureDraft, nowMs: Long = draft.occurredAtMs): StoredCapture {
-        val candidates = repo.findCandidates(draft.provider, draft.amountCents, nowMs - windowMs)
+        val candidates = repo.findCandidates(draft.amountCents, nowMs - windowMs)
             .sortedByDescending { it.updatedAtMs }
         val match = candidates.firstOrNull { PaymentMatcher.isSamePayment(it, draft) }
         val result = if (match != null) {
@@ -32,6 +32,7 @@ class CaptureEngine(
                 rawText = draft.rawText.take(500),
                 createdAtMs = nowMs,
                 updatedAtMs = nowMs,
+                direction = draft.direction,
             )
         }
         repo.upsert(result)

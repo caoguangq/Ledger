@@ -32,6 +32,7 @@ function capture(id: string, overrides: Partial<AutoCapture> = {}): AutoCapture 
     confidence: 'low',
     policy: 'confirm',
     status: 'pending',
+    direction: 'expense',
     amount_cents: 2850,
     merchant: '美团',
     occurred_at_ms: T1,
@@ -85,6 +86,47 @@ test('确认待确认记录时发现同笔已入账则标记 duplicate，不再�
   expect(txId).toBe('');
   expect(await db.getAllAsync('SELECT id FROM transactions')).toHaveLength(0);
   expect(await getAutoCapture(db, 'cap-pending')).toMatchObject({ status: 'duplicate', transaction_ref: null });
+  db.close();
+});
+
+test('确认待确认的银行短信时发现微信已自动入账同笔付款则标记 duplicate', async () => {
+  const db = makeTestDb();
+  await migrate(db);
+  await insertAutoCapture(db, capture('cap-auto', {
+    status: 'imported', confidence: 'high', policy: 'auto', transaction_ref: 'tx-existing',
+    provider: 'wechat', amount_cents: 1628, merchant: '誉道食堂（慧谷店）', occurred_at_ms: T1,
+    external_id: '4200003264202612254890166031',
+  }));
+  await insertAutoCapture(db, capture('cap-sms', {
+    source: 'sms', channels: 'sms', provider: 'bank',
+    amount_cents: 1628, merchant: '', occurred_at_ms: T1 + 8_000,
+  }));
+
+  const txId = await confirmPendingCapture(db, 'cap-sms', 'exp-other', '2026-12-28T07:22:00Z');
+
+  expect(txId).toBe('');
+  expect(await db.getAllAsync('SELECT id FROM transactions')).toHaveLength(0);
+  expect(await getAutoCapture(db, 'cap-sms')).toMatchObject({ status: 'duplicate', transaction_ref: null });
+  db.close();
+});
+
+test('已入账的微信付款不会把支付宝同额同时间的待确认判为重复', async () => {
+  const db = makeTestDb();
+  await migrate(db);
+  await insertAutoCapture(db, capture('cap-wechat', {
+    status: 'imported', confidence: 'high', policy: 'auto', transaction_ref: 'tx-existing',
+    provider: 'wechat', amount_cents: 1628, occurred_at_ms: T1,
+  }));
+  await insertAutoCapture(db, capture('cap-alipay-pending', {
+    source: 'notification', channels: 'notification', provider: 'alipay',
+    amount_cents: 1628, merchant: '', occurred_at_ms: T1 + 9_000,
+  }));
+
+  const txId = await confirmPendingCapture(db, 'cap-alipay-pending', 'exp-other', '2026-12-28T07:22:00Z');
+
+  expect(txId).not.toBe('');
+  expect(await db.getAllAsync('SELECT id FROM transactions')).toHaveLength(1);
+  expect(await getAutoCapture(db, 'cap-alipay-pending')).toMatchObject({ status: 'confirmed' });
   db.close();
 });
 
@@ -189,17 +231,39 @@ test('updateAutoCaptureSource 只更新来源字段，保留 status 与 transact
 
   await updateAutoCaptureSource(db, 'cap-1', {
     source: 'accessibility', channels: 'notification,accessibility', provider: 'wechat',
-    confidence: 'high', policy: 'auto', amount_cents: 2850, merchant: '新商户',
+    confidence: 'high', policy: 'auto', direction: 'income', amount_cents: 2850, merchant: '新商户',
     occurred_at_ms: T1, external_id: 'T1', raw_text: 'raw', updated_at_ms: T1 + 1000,
   });
 
   expect(await getAutoCapture(db, 'cap-1')).toMatchObject({
     status: 'imported', transaction_ref: 'tx-1', merchant: '新商户', external_id: 'T1',
-    channels: 'notification,accessibility', updated_at_ms: T1 + 1000,
+    direction: 'income', channels: 'notification,accessibility', updated_at_ms: T1 + 1000,
   });
   await setAutoCaptureStatus(db, 'cap-1', 'duplicate', null);
   expect(await getAutoCapture(db, 'cap-1')).toMatchObject({ status: 'duplicate', transaction_ref: null });
   await clearAutoCaptures(db);
   expect(await db.getAllAsync('SELECT id FROM auto_captures')).toEqual([]);
+  db.close();
+});
+
+test('确认收入待确认记录写入 income 流水，且不与同额已入账支出判重', async () => {
+  const db = makeTestDb();
+  await migrate(db);
+  await insertAutoCapture(db, capture('cap-exp', {
+    status: 'imported', confidence: 'high', policy: 'auto', transaction_ref: 'tx-expense',
+    provider: 'wechat', direction: 'expense', amount_cents: 520, occurred_at_ms: T1,
+  }));
+  await insertAutoCapture(db, capture('cap-income', {
+    source: 'notification', channels: 'notification', provider: 'wechat', direction: 'income',
+    amount_cents: 520, merchant: '', occurred_at_ms: T1 + 3_000,
+  }));
+
+  const txId = await confirmPendingCapture(db, 'cap-income', 'inc-redpacket', '2026-12-31T10:00:00Z');
+
+  expect(txId).not.toBe('');
+  const tx = await db.getFirstAsync<{ type: string; category_id: string; amount_cents: number }>(
+    'SELECT type, category_id, amount_cents FROM transactions WHERE id = ?', [txId]);
+  expect(tx).toEqual({ type: 'income', category_id: 'inc-redpacket', amount_cents: 520 });
+  expect(await getAutoCapture(db, 'cap-income')).toMatchObject({ status: 'confirmed', transaction_ref: txId });
   db.close();
 });

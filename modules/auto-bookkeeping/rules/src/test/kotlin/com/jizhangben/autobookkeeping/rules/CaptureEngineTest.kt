@@ -7,9 +7,9 @@ class CaptureEngineTest {
     private class FakeRepo : CaptureRepository {
         val items = mutableListOf<StoredCapture>()
 
-        override fun findCandidates(provider: CaptureProvider, amountCents: Long, minUpdatedAtMs: Long): List<StoredCapture> =
+        override fun findCandidates(amountCents: Long, minUpdatedAtMs: Long): List<StoredCapture> =
             items.filter {
-                it.provider == provider && it.amountCents == amountCents && it.updatedAtMs >= minUpdatedAtMs
+                it.amountCents == amountCents && it.updatedAtMs >= minUpdatedAtMs
             }.sortedByDescending { it.updatedAtMs }
 
         override fun upsert(capture: StoredCapture) {
@@ -134,5 +134,108 @@ class CaptureEngineTest {
         assertEquals(Confidence.HIGH, bill.confidence)
         assertEquals(1_000_000, bill.occurredAtMs)
         assertEquals("4200003264202612254890166031", bill.externalId)
+    }
+
+    @Test
+    fun `bank sms arriving after accessibility capture merges into one auto capture`() {
+        val repo = FakeRepo()
+        val engine = CaptureEngine(repo, idGenerator = { "c1" })
+        val page = engine.ingest(
+            CaptureDraft(
+                CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.HIGH, 2850, "美团", 1_000_000, "T1", "page",
+            ),
+            1_000_000,
+        )
+        val sms = engine.ingest(
+            CaptureDraft(CaptureSource.SMS, CaptureProvider.BANK, Confidence.LOW, 2850, "", 1_008_000, "", "sms"),
+            1_008_000,
+        )
+        assertEquals(1, repo.items.size)
+        assertEquals("c1", sms.id)
+        assertEquals(page.id, sms.id)
+        assertEquals(CaptureProvider.WECHAT, sms.provider)
+        assertEquals(Confidence.HIGH, sms.confidence)
+        assertEquals(Policy.AUTO, sms.policy)
+        assertEquals("美团", sms.merchant)
+        assertEquals("T1", sms.externalId)
+        assertEquals(setOf(CaptureSource.ACCESSIBILITY, CaptureSource.SMS), sms.channels)
+    }
+
+    @Test
+    fun `accessibility capture arriving after bank sms merges and upgrades provider`() {
+        val repo = FakeRepo()
+        val engine = CaptureEngine(repo, idGenerator = { "c1" })
+        val sms = engine.ingest(
+            CaptureDraft(CaptureSource.SMS, CaptureProvider.BANK, Confidence.LOW, 2850, "", 1_000_000, "", "sms"),
+            1_000_000,
+        )
+        val page = engine.ingest(
+            CaptureDraft(
+                CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.HIGH, 2850, "美团", 1_005_000, "T1", "page",
+            ),
+            1_005_000,
+        )
+        assertEquals(1, repo.items.size)
+        assertEquals(sms.id, page.id)
+        assertEquals(CaptureProvider.WECHAT, page.provider)
+        assertEquals(Confidence.HIGH, page.confidence)
+        assertEquals(Policy.AUTO, page.policy)
+        assertEquals("美团", page.merchant)
+        assertEquals("T1", page.externalId)
+        assertEquals(setOf(CaptureSource.SMS, CaptureSource.ACCESSIBILITY), page.channels)
+    }
+
+    @Test
+    fun `same amount and time from different payment apps stay separate captures`() {
+        val repo = FakeRepo()
+        val engine = CaptureEngine(repo)
+        engine.ingest(
+            CaptureDraft(CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.HIGH, 2850, "", 1_000_000, "", "wx"),
+            1_000_000,
+        )
+        engine.ingest(
+            CaptureDraft(CaptureSource.ACCESSIBILITY, CaptureProvider.ALIPAY, Confidence.HIGH, 2850, "", 1_008_000, "", "ali"),
+            1_008_000,
+        )
+        assertEquals(2, repo.items.size)
+    }
+
+    @Test
+    fun `same amount and time expense and income stay separate captures`() {
+        val repo = FakeRepo()
+        val engine = CaptureEngine(repo)
+        val expense = engine.ingest(newDraft { copy(confidence = Confidence.HIGH, source = CaptureSource.ACCESSIBILITY, merchant = "") }, 1_000_000)
+        val income = engine.ingest(newDraft {
+            copy(confidence = Confidence.HIGH, source = CaptureSource.ACCESSIBILITY, merchant = "", direction = CaptureDirection.INCOME)
+        }, 1_000_000)
+        assertEquals(2, repo.items.size)
+        assertEquals(CaptureDirection.EXPENSE, expense.direction)
+        assertEquals(CaptureDirection.INCOME, income.direction)
+    }
+
+    @Test
+    fun `income page and notification of the same payment merge and keep income`() {
+        val repo = FakeRepo()
+        val engine = CaptureEngine(repo)
+        val notification = engine.ingest(
+            CaptureDraft(
+                CaptureSource.NOTIFICATION, CaptureProvider.WECHAT, Confidence.LOW, 1, "", 1_000_000, "", "notification",
+                direction = CaptureDirection.INCOME,
+            ),
+            1_000_000,
+        )
+        val page = engine.ingest(
+            CaptureDraft(
+                CaptureSource.ACCESSIBILITY, CaptureProvider.WECHAT, Confidence.HIGH, 1, "红包", 1_005_000, "T1", "page",
+                direction = CaptureDirection.INCOME,
+            ),
+            1_005_000,
+        )
+        assertEquals(1, repo.items.size)
+        assertEquals(notification.id, page.id)
+        assertEquals(Confidence.HIGH, page.confidence)
+        assertEquals(Policy.AUTO, page.policy)
+        assertEquals(CaptureDirection.INCOME, page.direction)
+        assertEquals("红包", page.merchant)
     }
 }

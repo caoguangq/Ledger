@@ -17,7 +17,7 @@ object PaymentPageDetector {
     )
     private val MERCHANT_PLACEHOLDERS = setOf("全称", "名称", "姓名", "账号")
     private val EXTERNAL_ID_LABELS = listOf(
-        "交易单号", "转账单号", "订单编号", "订单号", "支付宝交易号", "交易号",
+        "交易单号", "转账单号", "收款单号", "订单编号", "订单号", "支付宝交易号", "交易号",
     )
     private val GENERIC_MERCHANTS = setOf(
         "微信", "微信支付", "微信收款助手", "支付宝", "云闪付", "服务通知", "自动记账",
@@ -59,6 +59,17 @@ object PaymentPageDetector {
     private const val BILL_AUTO_WINDOW_MS = 30 * 60 * 1000L
     private const val BILL_PENDING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000L
     private const val BILL_FUTURE_SKEW_MS = 5 * 60 * 1000L
+    private val INCOME_WORDS = listOf("收款到账", "收款成功", "已收钱", "已收款", "已存入零钱", "已存入账户", "收到转账", "转账到账")
+    private val STRONG_INCOME_SIGNALS = listOf("收款到账", "收款成功", "已收钱", "已存入零钱", "已存入账户")
+    private val INCOME_EXCLUDED_WORDS = listOf(
+        "支付成功", "付款成功", "支付失败", "付款失败", "转账失败", "交易失败", "交易关闭",
+        "待支付", "等待付款", "确认支付", "输入密码", "退款", "优惠", "立减", "代金券", "验证码",
+        "待领取", "立即领取", "活动", "当前状态", "支付时间",
+    )
+    private val INCOME_AMOUNT_LABELS = listOf("收款金额", "到账金额", "转账金额", "红包金额", "领取金额", "实收", "已存入")
+    private val INCOME_EXCLUDED_AMOUNT_LABELS = listOf("优惠", "立减", "抵扣", "积分", "返现", "代金券", "原价", "手续费", "服务费", "余额")
+    private val INCOME_TIME_LABELS = listOf("收款时间", "到账时间")
+    private val INCOME_MERCHANT_LABELS = listOf("付款方", "对方", "来自", "转账来自", "收款方")
 
     fun detect(
         packageName: String,
@@ -73,6 +84,20 @@ object PaymentPageDetector {
         val combined = texts.joinToString("\n")
         val compact = combined.filterNot { it.isWhitespace() }
 
+        if (STRONG_INCOME_SIGNALS.any { combined.contains(it) || compact.contains(it) }) {
+            detectIncome(provider, texts, combined, compact, nowMs)?.let { return it }
+        }
+        detectExpense(provider, texts, combined, compact, nowMs)?.let { return it }
+        return detectIncome(provider, texts, combined, compact, nowMs)
+    }
+
+    private fun detectExpense(
+        provider: CaptureProvider,
+        texts: List<String>,
+        combined: String,
+        compact: String,
+        nowMs: Long,
+    ): CaptureDraft? {
         if (provider == CaptureProvider.WECHAT) {
             detectWechatBillDetail(provider, texts, combined, compact, nowMs)?.let { return it }
         }
@@ -113,6 +138,118 @@ object PaymentPageDetector {
             externalId = externalId,
             rawText = combined.take(500),
         )
+    }
+
+    private fun detectIncome(
+        provider: CaptureProvider,
+        texts: List<String>,
+        combined: String,
+        compact: String,
+        nowMs: Long,
+    ): CaptureDraft? {
+        val hasIncomeTimeLabel = INCOME_TIME_LABELS.any { combined.contains(it) || compact.contains(it) }
+        val hasIncomeWord = INCOME_WORDS.any { combined.contains(it) || compact.contains(it) }
+
+        if (hasIncomeTimeLabel && hasIncomeWord) {
+            // 收款账单详情页沿用支出账单页的时间窗：30 分钟内自动入账，7 天内待确认，更早或未来时间忽略。
+            val billExcluded = INCOME_EXCLUDED_WORDS.filterNot { it == "当前状态" || it == "支付时间" }
+            if (billExcluded.any { combined.contains(it) || compact.contains(it) }) return null
+            val occurredAtMs = extractIncomeTimeMs(texts) ?: return null
+            val age = nowMs - occurredAtMs
+            if (age < -BILL_FUTURE_SKEW_MS || age > BILL_PENDING_WINDOW_MS) return null
+            val confidence = if (age <= BILL_AUTO_WINDOW_MS) Confidence.HIGH else Confidence.LOW
+            val amountCents = AmountParser.extractAmountCents(
+                texts,
+                preferredLabels = INCOME_AMOUNT_LABELS,
+                excludedLabels = INCOME_EXCLUDED_AMOUNT_LABELS,
+            ) ?: return null
+            return buildIncomeDraft(provider, confidence, amountCents, texts, combined, compact, occurredAtMs)
+        }
+
+        if (INCOME_EXCLUDED_WORDS.any { combined.contains(it) || compact.contains(it) }) return null
+        val hasIncomeSuccess = INCOME_WORDS.any { combined.contains(it) || compact.contains(it) }
+        val wechatRedPacketCue = provider == CaptureProvider.WECHAT &&
+            compact.contains("已领取") && compact.contains("红包")
+        if (!hasIncomeSuccess && !wechatRedPacketCue) return null
+
+        var amountCents: Long? = AmountParser.extractAmountCents(
+            texts,
+            preferredLabels = INCOME_AMOUNT_LABELS,
+            excludedLabels = INCOME_EXCLUDED_AMOUNT_LABELS,
+        )
+        if (amountCents == null && provider == CaptureProvider.WECHAT) {
+            amountCents = extractBareTwoDecimalAmount(texts)
+        }
+        val resolvedAmount = amountCents ?: return null
+
+        return buildIncomeDraft(provider, Confidence.HIGH, resolvedAmount, texts, combined, compact, nowMs)
+    }
+
+    private fun buildIncomeDraft(
+        provider: CaptureProvider,
+        confidence: Confidence,
+        amountCents: Long,
+        texts: List<String>,
+        combined: String,
+        compact: String,
+        occurredAtMs: Long,
+    ): CaptureDraft {
+        val merchant = extractIncomeMerchant(texts).ifEmpty {
+            if (compact.contains("红包")) "红包" else ""
+        }
+        return CaptureDraft(
+            source = CaptureSource.ACCESSIBILITY,
+            provider = provider,
+            confidence = confidence,
+            amountCents = amountCents,
+            merchant = merchant,
+            occurredAtMs = occurredAtMs,
+            externalId = extractExternalId(texts),
+            rawText = combined.take(500),
+            direction = CaptureDirection.INCOME,
+        )
+    }
+
+    private fun extractIncomeTimeMs(texts: List<String>): Long? {
+        for ((index, line) in texts.withIndex()) {
+            val label = INCOME_TIME_LABELS.firstOrNull { line.contains(it) } ?: continue
+            val sameLine = line.substringAfter(label)
+            parseIncomeTime(sameLine)?.let { return it }
+            parseIncomeTime(texts.getOrNull(index + 1).orEmpty())?.let { return it }
+        }
+        return null
+    }
+
+    private fun parseIncomeTime(text: String): Long? {
+        PAYMENT_TIME.find(text)?.let { match -> toEpochMillis(match)?.let { return it } }
+        ALIPAY_PAYMENT_TIME.find(text)?.let { match -> toEpochMillis(match)?.let { return it } }
+        return null
+    }
+
+    private fun extractIncomeMerchant(texts: List<String>): String {
+        for ((index, line) in texts.withIndex()) {
+            val match = matchIncomeMerchantLabel(line) ?: continue
+            val sameLine = match.second
+            val candidate = if (sameLine.isNotEmpty()) sameLine else texts.getOrNull(index + 1)?.trim().orEmpty()
+            if (isValidMerchant(candidate)) {
+                val cleaned = cleanMerchant(candidate)
+                if (cleaned.isNotEmpty()) return cleaned
+            }
+        }
+        return ""
+    }
+
+    private fun matchIncomeMerchantLabel(line: String): Pair<String, String>? {
+        val trimmed = line.trim()
+        for (label in INCOME_MERCHANT_LABELS) {
+            if (trimmed == label) return label to ""
+            if (!trimmed.startsWith(label)) continue
+            val rest = trimmed.substring(label.length)
+            if (rest.isNotEmpty() && (rest[0].isWhitespace() || rest[0] == ':' || rest[0] == '：')) {
+                return label to rest.trim().trimStart(':', '：', ' ')
+            }
+        }
+        return null
     }
 
     private fun extractBareTwoDecimalAmount(texts: List<String>): Long? {

@@ -1,4 +1,10 @@
-import type { CaptureConfidence, CapturePolicy, CaptureProvider, CaptureSource } from '../db/types';
+import type {
+  CaptureConfidence,
+  CaptureDirection,
+  CapturePolicy,
+  CaptureProvider,
+  CaptureSource,
+} from '../db/types';
 
 export type AutoChannel = CaptureSource;
 
@@ -9,6 +15,7 @@ export interface NativeCapture {
   provider: CaptureProvider;
   confidence: CaptureConfidence;
   policy: CapturePolicy;
+  direction: CaptureDirection;
   amountCents: number;
   merchant: string;
   occurredAtMs: number;

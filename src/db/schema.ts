@@ -1,6 +1,6 @@
 import type { Category, DB, TxType } from './types';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const EXPENSE_SEED: [string, string, string, string][] = [
   ['exp-food', '餐饮', '🍜', '#10B981'],
@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS auto_captures (
   confidence TEXT NOT NULL CHECK(confidence IN ('high','low')),
   policy TEXT NOT NULL CHECK(policy IN ('auto','confirm')),
   status TEXT NOT NULL CHECK(status IN ('pending','imported','confirmed','dismissed','duplicate')),
+  direction TEXT NOT NULL DEFAULT 'expense' CHECK(direction IN ('expense','income')),
   amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
   merchant TEXT NOT NULL DEFAULT '',
   occurred_at_ms INTEGER NOT NULL,
@@ -134,6 +135,12 @@ export async function migrate(db: DB): Promise<void> {
             )
             AND EXISTS (SELECT 1 FROM categories WHERE id = 'exp-other')`,
         [new Date().toISOString()],
+      );
+    }
+    if (version >= 2 && version < 4) {
+      // v2 之前建的 auto_captures 没有 direction 列；新库（version < 2）建表时已包含该列。
+      await txn.execAsync(
+        "ALTER TABLE auto_captures ADD COLUMN direction TEXT NOT NULL DEFAULT 'expense' CHECK(direction IN ('expense','income'))",
       );
     }
     await txn.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

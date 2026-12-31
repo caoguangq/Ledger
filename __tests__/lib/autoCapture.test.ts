@@ -40,7 +40,7 @@ test('通用商户与归一化', () => {
 });
 
 test('isSamePayment 规则', () => {
-  const base = { provider: 'wechat' as const, amountCents: 2850, occurredAtMs: 1_000_000, externalId: '', merchant: '美团' };
+  const base = { provider: 'wechat' as const, amountCents: 2850, occurredAtMs: 1_000_000, externalId: '', merchant: '美团', direction: 'expense' as const };
   expect(isSamePayment(base, { ...base, occurredAtMs: base.occurredAtMs + 30_000, merchant: '' })).toBe(true);
   expect(isSamePayment(base, { ...base, occurredAtMs: base.occurredAtMs + 121_000 })).toBe(false);
   expect(isSamePayment(base, { ...base, amountCents: 2851 })).toBe(false);
@@ -60,10 +60,42 @@ test('isSamePayment 规则', () => {
   expect(isSamePayment({ ...base, externalId: 'A' }, { ...base, externalId: '' })).toBe(true);
 });
 
+test('跨 provider：银行短信可与各支付渠道视为同一笔付款', () => {
+  const wechat = { provider: 'wechat' as const, amountCents: 2850, occurredAtMs: 1_000_000, externalId: 'T1', merchant: '美团', direction: 'expense' as const };
+  const bank = { provider: 'bank' as const, amountCents: 2850, occurredAtMs: 1_005_000, externalId: '', merchant: '', direction: 'expense' as const };
+  expect(isSamePayment(wechat, bank)).toBe(true);
+  expect(isSamePayment(bank, wechat)).toBe(true);
+  expect(isSamePayment({ ...wechat, provider: 'alipay' }, bank)).toBe(true);
+  expect(isSamePayment({ ...wechat, provider: 'unionpay', externalId: '', merchant: '' }, bank)).toBe(true);
+  expect(isSamePayment(wechat, { ...bank, amountCents: 2851 })).toBe(false);
+  expect(isSamePayment(wechat, { ...bank, occurredAtMs: 1_121_000 })).toBe(false);
+  // 微信与支付宝是不同支付 App，不能互相消重
+  expect(isSamePayment(wechat, { ...wechat, provider: 'alipay' })).toBe(false);
+  expect(isSamePayment(bank, { ...bank, provider: 'bank' })).toBe(true);
+});
+
 test('suggestCategoryId 统一归为其他', () => {
   expect(suggestCategoryId('美团')).toBe('exp-other');
   expect(suggestCategoryId('滴滴出行')).toBe('exp-other');
   expect(suggestCategoryId('淘宝')).toBe('exp-other');
   expect(suggestCategoryId('某个不认识的小店')).toBe('exp-other');
   expect(suggestCategoryId('', '在美团外卖下单')).toBe('exp-other');
+});
+
+test('同额同时间不同方向不算同一笔付款', () => {
+  const expense = { provider: 'wechat' as const, amountCents: 520, occurredAtMs: 1_000_000, externalId: '', merchant: '', direction: 'expense' as const };
+  const income = { ...expense, direction: 'income' as const };
+  expect(isSamePayment(expense, income)).toBe(false);
+  expect(isSamePayment(income, { ...income, occurredAtMs: 1_000_500 })).toBe(true);
+  // 收入与银行短信（方向不同）也不互相消重
+  expect(isSamePayment({ ...expense, provider: 'bank' }, income)).toBe(false);
+  expect(isSamePayment({ ...income, provider: 'wechat' }, { ...income, provider: 'bank' })).toBe(true);
+});
+
+test('收入默认分类：红包与其余收入，支出仍归其他', () => {
+  expect(suggestCategoryId('美团', '美团外卖', 'expense')).toBe('exp-other');
+  expect(suggestCategoryId('', '微信红包 已存入零钱', 'income')).toBe('inc-redpacket');
+  expect(suggestCategoryId('红包', '', 'income')).toBe('inc-redpacket');
+  expect(suggestCategoryId('李四', '已收钱 ¥200.00', 'income')).toBe('inc-other');
+  expect(suggestCategoryId('', '', 'income')).toBe('inc-other');
 });

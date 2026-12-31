@@ -120,6 +120,7 @@ class AutoBookkeepingModule : Module() {
             "rawText" to capture.rawText,
             "createdAtMs" to capture.createdAtMs.toDouble(),
             "updatedAtMs" to capture.updatedAtMs.toDouble(),
+            "direction" to capture.direction.wire,
         )
     }
 }

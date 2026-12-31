@@ -43,7 +43,6 @@ class PaymentPageDetectorTest {
         assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("支付失败", "¥28.50"), false, 1))
         assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("待支付", "¥28.50"), false, 1))
         assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("支付成功", "已退款", "¥28.50"), false, 1))
-        assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("收款成功", "¥28.50"), false, 1))
         assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("支付成功", "¥28.50"), true, 1))
         assertNull(PaymentPageDetector.detect("com.other.app", listOf("支付成功", "¥28.50"), false, 1))
         assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("支付成功", "¥28.50", "¥30.00"), false, 1))
@@ -418,6 +417,173 @@ class PaymentPageDetectorTest {
             val noIdLabel = base.filterNot { it == "交易单号" }
             val noId = PaymentPageDetector.detect("com.tencent.mm", noIdLabel, false, 1_798_264_160_000L + 60_000L)!!
             assertEquals("10001073012026122600160426673187", noId.externalId)
+        } finally {
+            TimeZone.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `wechat receipt page and red packet page are income`() {
+        val receipt = PaymentPageDetector.detect(
+            "com.tencent.mm",
+            listOf("收款到账", "¥0.01", "已存入零钱", "微信支付"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, receipt.direction)
+        assertEquals(CaptureProvider.WECHAT, receipt.provider)
+        assertEquals(1L, receipt.amountCents)
+        assertEquals(Confidence.HIGH, receipt.confidence)
+        assertEquals("", receipt.merchant)
+
+        val redPacket = PaymentPageDetector.detect(
+            "com.tencent.mm",
+            listOf("红包", "¥5.20", "已领取", "已存入零钱"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, redPacket.direction)
+        assertEquals(520L, redPacket.amountCents)
+        assertEquals("红包", redPacket.merchant)
+    }
+
+    @Test
+    fun `wechat transfer received page extracts payer and id`() {
+        val d = PaymentPageDetector.detect(
+            "com.tencent.mm",
+            listOf("已收钱", "¥200.00", "转账", "来自 李四", "转账单号 10001073012026123100160426673187", "转账成功"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, d.direction)
+        assertEquals(20000L, d.amountCents)
+        assertEquals("李四", d.merchant)
+        assertEquals("10001073012026123100160426673187", d.externalId)
+        assertEquals(1_000_000L, d.occurredAtMs)
+    }
+
+    @Test
+    fun `alipay receipt success page is income`() {
+        val d = PaymentPageDetector.detect(
+            "com.eg.android.AlipayGphone",
+            listOf("收款成功", "¥66.00", "付款方 王五"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, d.direction)
+        assertEquals(CaptureProvider.ALIPAY, d.provider)
+        assertEquals(6600L, d.amountCents)
+        assertEquals("王五", d.merchant)
+    }
+
+    @Test
+    fun `income bill detail uses receipt time window`() {
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))
+        try {
+            val texts = listOf("账单详情", "已收款", "收款时间", "2026-12-31 09:00:00", "¥0.01", "付款方 王五")
+            val nowMs = alipayTime(2026, 12, 31, 9, 10, 0)
+            val fresh = PaymentPageDetector.detect("com.eg.android.AlipayGphone", texts, false, nowMs)!!
+            assertEquals(CaptureDirection.INCOME, fresh.direction)
+            assertEquals(Confidence.HIGH, fresh.confidence)
+            assertEquals(alipayTime(2026, 12, 31, 9, 0, 0), fresh.occurredAtMs)
+
+            val twoDays = PaymentPageDetector.detect("com.eg.android.AlipayGphone", texts, false, alipayTime(2027, 1, 2, 9, 0, 0))!!
+            assertEquals(Confidence.LOW, twoDays.confidence)
+            assertNull(PaymentPageDetector.detect("com.eg.android.AlipayGphone", texts, false, alipayTime(2027, 1, 8, 9, 0, 0)))
+        } finally {
+            TimeZone.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `rejects income marketing refund and expense pages`() {
+        assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("红包", "¥5.00", "恭喜发财", "待领取红包"), false, 1))
+        assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("收款到账", "¥28.50", "退款"), false, 1))
+        assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("微信红包", "¥5.00"), false, 1))
+        assertNull(PaymentPageDetector.detect("com.tencent.mm", listOf("当前状态", "已收款", "¥28.50"), false, 1))
+        assertEquals(
+            CaptureDirection.EXPENSE,
+            PaymentPageDetector.detect("com.eg.android.AlipayGphone", listOf("支付成功", "¥28.50", "已收款"), false, 1)!!.direction,
+        )
+        assertEquals(
+            CaptureDirection.EXPENSE,
+            PaymentPageDetector.detect("com.tencent.mm", listOf("支付成功", "¥28.50", "收款方", "美团"), false, 1)!!.direction,
+        )
+        assertEquals(
+            CaptureDirection.EXPENSE,
+            PaymentPageDetector.detect("com.tencent.mm", listOf("支付成功", "对方已收款", "¥0.01"), false, 1)!!.direction,
+        )
+    }
+
+    @Test
+    fun `income pages with transaction success word stay income`() {
+        val received = PaymentPageDetector.detect(
+            "com.tencent.mm",
+            listOf("已收钱", "¥200.00", "交易成功"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, received.direction)
+        assertEquals(20000L, received.amountCents)
+
+        val redPacket = PaymentPageDetector.detect(
+            "com.tencent.mm",
+            listOf("已存入零钱", "交易成功", "红包", "¥5.20"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, redPacket.direction)
+        assertEquals(520L, redPacket.amountCents)
+
+        val payment = PaymentPageDetector.detect(
+            "com.tencent.mm",
+            listOf("交易成功", "¥28.50", "收款方", "美团"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.EXPENSE, payment.direction)
+        assertEquals(2850L, payment.amountCents)
+    }
+
+    @Test
+    fun `alipay transfer received page is income`() {
+        val d = PaymentPageDetector.detect(
+            "com.eg.android.AlipayGphone",
+            listOf("收到转账", "¥200.00", "付款方 王五"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, d.direction)
+        assertEquals(20000L, d.amountCents)
+        assertEquals("王五", d.merchant)
+    }
+
+    @Test
+    fun `wechat red packet cue without income words is income`() {
+        val d = PaymentPageDetector.detect(
+            "com.tencent.mm",
+            listOf("红包", "¥5.20", "已领取"),
+            false,
+            1_000_000,
+        )!!
+        assertEquals(CaptureDirection.INCOME, d.direction)
+        assertEquals(520L, d.amountCents)
+        assertEquals("红包", d.merchant)
+    }
+
+    @Test
+    fun `income bill detail with ocr spaced word keeps receipt time window`() {
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))
+        try {
+            val texts = listOf("账单详情", "已 收 款", "收款时间", "2026-12-31 09:00:00", "¥0.01", "付款方 王五")
+            val nowMs = alipayTime(2026, 12, 31, 9, 10, 0)
+            val fresh = PaymentPageDetector.detect("com.eg.android.AlipayGphone", texts, false, nowMs)!!
+            assertEquals(CaptureDirection.INCOME, fresh.direction)
+            assertEquals(Confidence.HIGH, fresh.confidence)
+            assertEquals(alipayTime(2026, 12, 31, 9, 0, 0), fresh.occurredAtMs)
+            assertNull(PaymentPageDetector.detect("com.eg.android.AlipayGphone", texts, false, alipayTime(2027, 1, 8, 9, 0, 0)))
         } finally {
             TimeZone.setDefault(previous)
         }

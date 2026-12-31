@@ -5,6 +5,7 @@ import { insertTransaction } from './transactions';
 import type {
   AutoCapture,
   CaptureConfidence,
+  CaptureDirection,
   CapturePolicy,
   CaptureProvider,
   CaptureSource,
@@ -18,6 +19,7 @@ export interface AutoCaptureSourcePatch {
   provider: CaptureProvider;
   confidence: CaptureConfidence;
   policy: CapturePolicy;
+  direction: CaptureDirection;
   amount_cents: number;
   merchant: string;
   occurred_at_ms: number;
@@ -29,13 +31,13 @@ export interface AutoCaptureSourcePatch {
 export async function insertAutoCapture(db: DB, input: AutoCapture): Promise<void> {
   await db.runAsync(
     `INSERT INTO auto_captures (
-       id, source, channels, provider, confidence, policy, status, amount_cents, merchant,
+       id, source, channels, provider, confidence, policy, status, direction, amount_cents, merchant,
        occurred_at_ms, external_id, raw_text, transaction_ref, created_at_ms, updated_at_ms
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.id, input.source, input.channels, input.provider, input.confidence, input.policy,
-      input.status, input.amount_cents, input.merchant, input.occurred_at_ms, input.external_id,
-      input.raw_text, input.transaction_ref, input.created_at_ms, input.updated_at_ms,
+      input.status, input.direction, input.amount_cents, input.merchant, input.occurred_at_ms,
+      input.external_id, input.raw_text, input.transaction_ref, input.created_at_ms, input.updated_at_ms,
     ],
   );
 }
@@ -47,12 +49,12 @@ export async function updateAutoCaptureSource(
 ): Promise<void> {
   await db.runAsync(
     `UPDATE auto_captures
-        SET source = ?, channels = ?, provider = ?, confidence = ?, policy = ?,
+        SET source = ?, channels = ?, provider = ?, confidence = ?, policy = ?, direction = ?,
             amount_cents = ?, merchant = ?, occurred_at_ms = ?, external_id = ?,
             raw_text = ?, updated_at_ms = ?
       WHERE id = ?`,
     [
-      patch.source, patch.channels, patch.provider, patch.confidence, patch.policy,
+      patch.source, patch.channels, patch.provider, patch.confidence, patch.policy, patch.direction,
       patch.amount_cents, patch.merchant, patch.occurred_at_ms, patch.external_id,
       patch.raw_text, patch.updated_at_ms, id,
     ],
@@ -113,8 +115,8 @@ export async function confirmPendingCapture(
     if (row.status !== 'pending') throw new Error('这笔记录已处理');
 
     const confirmedRows = await txn.getAllAsync<AutoCapture>(
-      "SELECT * FROM auto_captures WHERE status IN ('imported','confirmed') AND provider = ? AND amount_cents = ?",
-      [row.provider, row.amount_cents],
+      "SELECT * FROM auto_captures WHERE status IN ('imported','confirmed') AND amount_cents = ?",
+      [row.amount_cents],
     );
     const existing = confirmedRows.find((other) =>
       isSamePayment(
@@ -124,6 +126,7 @@ export async function confirmPendingCapture(
           occurredAtMs: other.occurred_at_ms,
           externalId: other.external_id,
           merchant: other.merchant,
+          direction: other.direction,
         },
         {
           provider: row.provider,
@@ -131,6 +134,7 @@ export async function confirmPendingCapture(
           occurredAtMs: row.occurred_at_ms,
           externalId: row.external_id,
           merchant: row.merchant,
+          direction: row.direction,
         },
       ),
     );
@@ -146,7 +150,7 @@ export async function confirmPendingCapture(
     transactionId = newId();
     await insertTransaction(txn, {
       id: transactionId,
-      type: 'expense',
+      type: row.direction,
       amount_cents: row.amount_cents,
       category_id: categoryId,
       note: captureNote(row.merchant, row.provider),

@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.jizhangben.autobookkeeping.rules.CaptureDirection
 import com.jizhangben.autobookkeeping.rules.CaptureProvider
 import com.jizhangben.autobookkeeping.rules.CaptureRepository
 import com.jizhangben.autobookkeeping.rules.CaptureSource
@@ -26,19 +27,22 @@ class CaptureStore(context: Context) :
             db.execSQL(CREATE_INDEX_CANDIDATES)
             db.execSQL(CREATE_INDEX_CREATED)
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE captures ADD COLUMN direction TEXT NOT NULL DEFAULT 'expense'")
+        }
     }
 
     override fun findCandidates(
-        provider: CaptureProvider,
         amountCents: Long,
         minUpdatedAtMs: Long,
     ): List<StoredCapture> {
+        // 按金额取候选，由 CaptureEngine 用 PaymentMatcher 判断 provider 是否兼容（银行短信可与任意渠道合并）。
         val rows = mutableListOf<StoredCapture>()
         readableDatabase.query(
             TABLE,
             null,
-            "provider = ? AND amount_cents = ? AND updated_at_ms >= ?",
-            arrayOf(provider.wire, amountCents.toString(), minUpdatedAtMs.toString()),
+            "amount_cents = ? AND updated_at_ms >= ?",
+            arrayOf(amountCents.toString(), minUpdatedAtMs.toString()),
             null,
             null,
             "updated_at_ms DESC",
@@ -62,6 +66,7 @@ class CaptureStore(context: Context) :
             put("raw_text", capture.rawText)
             put("created_at_ms", capture.createdAtMs)
             put("updated_at_ms", capture.updatedAtMs)
+            put("direction", capture.direction.wire)
         }
         writableDatabase.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
         prune(writableDatabase, System.currentTimeMillis())
@@ -103,6 +108,9 @@ class CaptureStore(context: Context) :
         val confidence = Confidence.values().firstOrNull { it.wire == getString(getColumnIndexOrThrow("confidence")) }
             ?: Confidence.LOW
         val channelsRaw = getString(getColumnIndexOrThrow("channels"))
+        val direction = CaptureDirection.values()
+            .firstOrNull { it.wire == getString(getColumnIndexOrThrow("direction")) }
+            ?: CaptureDirection.EXPENSE
         val channels = channelsRaw.split(',')
             .mapNotNull { wire -> CaptureSource.values().firstOrNull { it.wire == wire.trim() } }
             .toSet()
@@ -119,12 +127,13 @@ class CaptureStore(context: Context) :
             rawText = getString(getColumnIndexOrThrow("raw_text")),
             createdAtMs = getLong(getColumnIndexOrThrow("created_at_ms")),
             updatedAtMs = getLong(getColumnIndexOrThrow("updated_at_ms")),
+            direction = direction,
         )
     }
 
     companion object {
         const val DB_NAME = "auto_capture.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
         private const val TABLE = "captures"
         private const val LIMIT = 500
         private const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
@@ -141,7 +150,8 @@ class CaptureStore(context: Context) :
               external_id TEXT NOT NULL,
               raw_text TEXT NOT NULL,
               created_at_ms INTEGER NOT NULL,
-              updated_at_ms INTEGER NOT NULL
+              updated_at_ms INTEGER NOT NULL,
+              direction TEXT NOT NULL DEFAULT 'expense'
             )
         """
         private const val CREATE_INDEX_CANDIDATES =

@@ -237,7 +237,7 @@ export default function AutoBookkeepingScreen() {
         }}>
         <Card dashed>
           <Text style={{ color: theme.sub, fontSize: 12, lineHeight: 19 }}>
-            只在本机识别微信 / 支付宝支付成功页和支付通知，不会上传数据。需要你在系统设置里授权无障碍和通知使用权。
+            只在本机识别微信 / 支付宝的支付与收款页面、支付通知，不会上传数据。需要你在系统设置里授权无障碍和通知使用权。
           </Text>
         </Card>
 
@@ -335,12 +335,19 @@ export default function AutoBookkeepingScreen() {
                       {displayMerchant(capture.merchant, capture.provider)}
                     </Text>
                     <Text style={{ color: theme.sub, fontSize: 11 }}>
-                      {sourceLabel(capture.source)} · {formatCaptureTime(capture.occurred_at_ms)}
+                      {capture.direction === 'income' ? '收入' : '支出'} · {sourceLabel(capture.source)} ·{' '}
+                      {formatCaptureTime(capture.occurred_at_ms)}
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                    <Text style={{ color: theme.text, fontSize: 13, fontFamily: SERIF_FONT, fontVariant: ['tabular-nums'] }}>
-                      ¥{formatCents(capture.amount_cents)}
+                    <Text
+                      style={{
+                        color: capture.direction === 'income' ? theme.income : theme.text,
+                        fontSize: 13,
+                        fontFamily: SERIF_FONT,
+                        fontVariant: ['tabular-nums'],
+                      }}>
+                      {capture.direction === 'income' ? '+' : ''}¥{formatCents(capture.amount_cents)}
                     </Text>
                     <Text style={{ color: capture.status === 'pending' ? theme.accent : theme.sub, fontSize: 11 }}>
                       {STATUS_LABELS[capture.status]}

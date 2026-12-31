@@ -24,6 +24,11 @@ enum class Policy(val wire: String) {
     CONFIRM("confirm"),
 }
 
+enum class CaptureDirection(val wire: String) {
+    EXPENSE("expense"),
+    INCOME("income"),
+}
+
 data class CaptureDraft(
     val source: CaptureSource,
     val provider: CaptureProvider,
@@ -33,6 +38,7 @@ data class CaptureDraft(
     val occurredAtMs: Long,
     val externalId: String = "",
     val rawText: String = "",
+    val direction: CaptureDirection = CaptureDirection.EXPENSE,
 ) {
     val policy: Policy
         get() = if (confidence == Confidence.HIGH) Policy.AUTO else Policy.CONFIRM
@@ -51,6 +57,7 @@ data class StoredCapture(
     val rawText: String,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    val direction: CaptureDirection = CaptureDirection.EXPENSE,
 ) {
     val policy: Policy
         get() = if (confidence == Confidence.HIGH) Policy.AUTO else Policy.CONFIRM

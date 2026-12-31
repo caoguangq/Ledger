@@ -14,8 +14,20 @@ object NotificationParser {
     )
     private val PREFERRED_LABELS = listOf("支付", "付款", "消费", "扣款")
     private val EXCLUDED_LABELS = listOf("优惠", "立减", "红包", "代金券", "积分", "返现")
+    private val INCOME_WORDS = listOf("收款到账", "收款成功", "已收款", "已收钱", "收到转账", "转账到账", "已存入零钱", "红包已存入零钱")
+    private val INCOME_EXCLUDED_WORDS = listOf(
+        "支付", "付款", "消费", "扣款", "支出", "退款", "验证码", "优惠", "立减", "代金券",
+        "待领取", "立即领取", "领取", "活动", "失败", "取消", "对方已收款", "对方已收钱",
+    )
+    private val INCOME_PREFERRED_LABELS = listOf("收款", "到账", "红包")
+    // 红包金额本身是收入，所以不排除「红包」。
+    private val INCOME_EXCLUDED_LABELS = listOf("优惠", "立减", "抵扣", "积分", "返现", "代金券", "原价", "手续费", "服务费", "余额")
 
     fun detect(packageName: String, title: String, text: String, nowMs: Long): CaptureDraft? {
+        return detectExpense(packageName, title, text, nowMs) ?: detectIncome(packageName, title, text, nowMs)
+    }
+
+    private fun detectExpense(packageName: String, title: String, text: String, nowMs: Long): CaptureDraft? {
         val provider = PackageProviders.forPackage(packageName) ?: return null
         if (provider !in PackageProviders.notificationPackages) return null
 
@@ -44,6 +56,40 @@ object NotificationParser {
             occurredAtMs = nowMs,
             externalId = "",
             rawText = combined.take(500),
+        )
+    }
+
+    private fun detectIncome(packageName: String, title: String, text: String, nowMs: Long): CaptureDraft? {
+        val provider = PackageProviders.forPackage(packageName) ?: return null
+        if (provider != CaptureProvider.WECHAT && provider != CaptureProvider.ALIPAY) return null
+
+        val cleanTitle = title.trim()
+        val cleanText = text.trim()
+        val combined = "$cleanTitle $cleanText".trim()
+        val genericTitle = isGenericTitle(cleanTitle)
+        // 通用标题（如“微信支付”）含排除词“支付”，因此只看正文。
+        val scanned = if (genericTitle) cleanText else combined
+        if (INCOME_EXCLUDED_WORDS.any { scanned.contains(it) }) return null
+        if (INCOME_WORDS.none { scanned.contains(it) }) return null
+
+        val amountCents = AmountParser.extractAmountCents(
+            listOf(combined),
+            preferredLabels = INCOME_PREFERRED_LABELS,
+            excludedLabels = INCOME_EXCLUDED_LABELS,
+        ) ?: return null
+
+        val merchant = if (genericTitle) "" else cleanTitle
+
+        return CaptureDraft(
+            source = CaptureSource.NOTIFICATION,
+            provider = provider,
+            confidence = Confidence.LOW,
+            amountCents = amountCents,
+            merchant = merchant,
+            occurredAtMs = nowMs,
+            externalId = "",
+            rawText = combined.take(500),
+            direction = CaptureDirection.INCOME,
         )
     }
 

@@ -24,8 +24,15 @@ object PaymentMatcher {
         return normalized.length < 2 || normalized in GENERIC_MERCHANTS
     }
 
+    /** 银行短信不区分支付 App，可与任意渠道的捕获互相消重；不同支付 App 之间不互相消重。 */
+    fun providersCompatible(a: CaptureProvider, b: CaptureProvider): Boolean =
+        a == b || a == CaptureProvider.BANK || b == CaptureProvider.BANK
+
     fun isSamePayment(existing: StoredCapture, incoming: CaptureDraft): Boolean {
-        if (existing.provider != incoming.provider || existing.amountCents != incoming.amountCents) return false
+        if (existing.direction != incoming.direction) return false
+        if (!providersCompatible(existing.provider, incoming.provider) || existing.amountCents != incoming.amountCents) {
+            return false
+        }
         if (kotlin.math.abs(existing.occurredAtMs - incoming.occurredAtMs) > MATCH_WINDOW_MS) return false
         if (existing.externalId.isNotEmpty() && incoming.externalId.isNotEmpty() && existing.externalId != incoming.externalId) {
             return false
@@ -57,8 +64,14 @@ object PaymentMatcher {
             incomingSpecific.isNotEmpty() -> incomingSpecific
             else -> ""
         }
+        val provider = if (existing.provider == CaptureProvider.BANK && incoming.provider != CaptureProvider.BANK) {
+            incoming.provider
+        } else {
+            existing.provider
+        }
         return existing.copy(
             source = source,
+            provider = provider,
             channels = existing.channels + incoming.source,
             confidence = confidence,
             merchant = merchant,

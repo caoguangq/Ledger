@@ -12,9 +12,10 @@ class PaymentMatcherTest {
         occurredAtMs: Long = 1_000_000,
         amountCents: Long = 2850,
         provider: CaptureProvider = CaptureProvider.WECHAT,
+        direction: CaptureDirection = CaptureDirection.EXPENSE,
     ) = StoredCapture(
         "id1", CaptureSource.NOTIFICATION, setOf(CaptureSource.NOTIFICATION), provider,
-        Confidence.LOW, amountCents, merchant, occurredAtMs, externalId, "raw", 1_000_000, 1_000_000,
+        Confidence.LOW, amountCents, merchant, occurredAtMs, externalId, "raw", 1_000_000, 1_000_000, direction,
     )
 
     private fun draft(
@@ -23,8 +24,9 @@ class PaymentMatcherTest {
         occurredAtMs: Long = 1_000_000,
         amountCents: Long = 2850,
         provider: CaptureProvider = CaptureProvider.WECHAT,
+        direction: CaptureDirection = CaptureDirection.EXPENSE,
     ) = CaptureDraft(
-        CaptureSource.NOTIFICATION, provider, Confidence.LOW, amountCents, merchant, occurredAtMs, externalId, "raw",
+        CaptureSource.NOTIFICATION, provider, Confidence.LOW, amountCents, merchant, occurredAtMs, externalId, "raw", direction,
     )
 
     @Test
@@ -52,6 +54,32 @@ class PaymentMatcherTest {
                 draft(externalId = "A", merchant = "饿了么"),
             ),
         )
+    }
+
+    @Test
+    fun `same amount and time expense and income are not the same payment`() {
+        assertFalse(PaymentMatcher.isSamePayment(stored(), draft(direction = CaptureDirection.INCOME)))
+        assertFalse(PaymentMatcher.isSamePayment(stored(direction = CaptureDirection.INCOME), draft()))
+        assertTrue(PaymentMatcher.isSamePayment(stored(direction = CaptureDirection.INCOME), draft(direction = CaptureDirection.INCOME)))
+    }
+
+    @Test
+    fun `bank sms matches any payment app while different apps stay distinct`() {
+        val wechat = stored(provider = CaptureProvider.WECHAT, merchant = "美团", externalId = "T1")
+        val bank = draft(provider = CaptureProvider.BANK, merchant = "", occurredAtMs = 1_005_000)
+        assertTrue(PaymentMatcher.isSamePayment(wechat, bank))
+        assertTrue(
+            PaymentMatcher.isSamePayment(
+                stored(provider = CaptureProvider.BANK, merchant = "", externalId = ""),
+                draft(provider = CaptureProvider.WECHAT, merchant = "美团", externalId = "T1", occurredAtMs = 1_005_000),
+            ),
+        )
+        assertTrue(PaymentMatcher.isSamePayment(stored(provider = CaptureProvider.ALIPAY, merchant = ""), bank))
+        assertTrue(PaymentMatcher.isSamePayment(stored(provider = CaptureProvider.UNIONPAY, merchant = ""), bank))
+        assertFalse(PaymentMatcher.isSamePayment(wechat, draft(provider = CaptureProvider.ALIPAY, occurredAtMs = 1_005_000)))
+        assertFalse(PaymentMatcher.isSamePayment(wechat, draft(provider = CaptureProvider.UNIONPAY, occurredAtMs = 1_005_000)))
+        assertFalse(PaymentMatcher.isSamePayment(wechat, draft(provider = CaptureProvider.BANK, amountCents = 2851)))
+        assertFalse(PaymentMatcher.isSamePayment(wechat, draft(provider = CaptureProvider.BANK, occurredAtMs = 1_121_000)))
     }
 
     @Test

@@ -5,6 +5,7 @@ export type CaptureProvider = 'wechat' | 'alipay' | 'unionpay' | 'bank' | 'other
 export type CaptureConfidence = 'high' | 'low';
 export type CapturePolicy = 'auto' | 'confirm';
 export type CaptureStatus = 'pending' | 'imported' | 'confirmed' | 'dismissed' | 'duplicate';
+export type CaptureDirection = 'expense' | 'income';
 
 export interface AutoCapture {
   id: string;
@@ -14,6 +15,7 @@ export interface AutoCapture {
   confidence: CaptureConfidence;
   policy: CapturePolicy;
   status: CaptureStatus;
+  direction: CaptureDirection;
   amount_cents: number;
   merchant: string;
   occurred_at_ms: number;

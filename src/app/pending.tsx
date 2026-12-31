@@ -12,7 +12,7 @@ import {
   listPendingCaptures,
 } from '@/db/autoCaptures';
 import { listCategories } from '@/db/categories';
-import type { AutoCapture, Category } from '@/db/types';
+import type { AutoCapture, CaptureDirection, Category } from '@/db/types';
 import {
   displayMerchant,
   formatCaptureTime,
@@ -24,9 +24,10 @@ import { useData } from '@/state/DataContext';
 import { SERIF_FONT, useTheme } from '@/theme/tokens';
 
 function pickDefaultCategory(categories: Category[], capture: AutoCapture): string {
-  const suggested = suggestCategoryId(capture.merchant, capture.raw_text);
+  const suggested = suggestCategoryId(capture.merchant, capture.raw_text, capture.direction);
   if (categories.some((c) => c.id === suggested)) return suggested;
-  if (categories.some((c) => c.id === 'exp-other')) return 'exp-other';
+  const fallback = capture.direction === 'income' ? 'inc-other' : 'exp-other';
+  if (categories.some((c) => c.id === fallback)) return fallback;
   return categories[0]?.id ?? '';
 }
 
@@ -36,25 +37,38 @@ export default function PendingScreen() {
   const { db, version, refresh } = useData();
 
   const [pending, setPending] = useState<AutoCapture[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Record<CaptureDirection, Category[]>>({
+    expense: [],
+    income: [],
+  });
   const [choices, setChoices] = useState<Record<string, string>>({});
-  const [editing, setEditing] = useState<{ captureId: string; selectedId: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    captureId: string;
+    direction: CaptureDirection;
+    selectedId: string;
+  } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [rows, cats] = await Promise.all([
+      const [rows, expenseCategories, incomeCategories] = await Promise.all([
         listPendingCaptures(db),
         listCategories(db, 'expense'),
+        listCategories(db, 'income'),
       ]);
+      const lists: Record<CaptureDirection, Category[]> = {
+        expense: expenseCategories,
+        income: incomeCategories,
+      };
       setPending(rows);
-      setCategories(cats);
+      setCategories(lists);
       setChoices((prev) => {
         const next = { ...prev };
         for (const row of rows) {
+          const list = lists[row.direction];
           const current = next[row.id];
-          if (!current || !cats.some((c) => c.id === current)) {
-            next[row.id] = pickDefaultCategory(cats, row);
+          if (!current || !list.some((c) => c.id === current)) {
+            next[row.id] = pickDefaultCategory(list, row);
           }
         }
         return next;
@@ -70,9 +84,10 @@ export default function PendingScreen() {
 
   const handleConfirm = useCallback(
     async (capture: AutoCapture) => {
-      const categoryId = choices[capture.id] || pickDefaultCategory(categories, capture);
+      const list = categories[capture.direction];
+      const categoryId = choices[capture.id] || pickDefaultCategory(list, capture);
       if (!categoryId) {
-        Alert.alert('无法确认', '还没有可用的支出分类。');
+        Alert.alert('无法确认', `还没有可用的${capture.direction === 'income' ? '收入' : '支出'}分类。`);
         return;
       }
       setBusyId(capture.id);
@@ -118,7 +133,7 @@ export default function PendingScreen() {
           <EmptyState title="没有待确认的记录" hint="通知或短信识别到的记录会出现在这里" />
         ) : (
           pending.map((capture) => {
-            const category = categories.find((c) => c.id === choices[capture.id]);
+            const category = categories[capture.direction].find((c) => c.id === choices[capture.id]);
             const disabled = busyId !== null;
             return (
               <Card key={capture.id} style={styles.card}>
@@ -126,6 +141,11 @@ export default function PendingScreen() {
                   <View style={[styles.badge, { backgroundColor: theme.accentSoft, borderColor: theme.line }]}>
                     <Text style={[styles.badgeText, { color: theme.accent }]}>{sourceLabel(capture.source)}</Text>
                   </View>
+                  {capture.direction === 'income' ? (
+                    <View style={[styles.badge, { backgroundColor: theme.card, borderColor: theme.income }]}>
+                      <Text style={[styles.badgeText, { color: theme.income }]}>收入</Text>
+                    </View>
+                  ) : null}
                   <Text style={[styles.merchant, { color: theme.text }]} numberOfLines={1}>
                     {displayMerchant(capture.merchant, capture.provider)}
                   </Text>
@@ -142,6 +162,7 @@ export default function PendingScreen() {
                     onPress={() =>
                       setEditing({
                         captureId: capture.id,
+                        direction: capture.direction,
                         selectedId: choices[capture.id] ?? '',
                       })
                     }
@@ -188,7 +209,7 @@ export default function PendingScreen() {
             <Text style={[styles.modalTitle, { color: theme.text }]}>选择分类</Text>
             {editing ? (
               <CategoryGrid
-                categories={categories}
+                categories={categories[editing.direction]}
                 selectedId={editing.selectedId}
                 onSelect={(id) => {
                   const captureId = editing.captureId;

@@ -35,6 +35,7 @@ function cap(id: string, overrides: Partial<NativeCapture> = {}): NativeCapture 
     provider: 'wechat',
     confidence: 'high',
     policy: 'auto',
+    direction: 'expense',
     amountCents: 2850,
     merchant: '美团',
     occurredAtMs: T,
@@ -168,6 +169,35 @@ test('不误判重复：外部订单号不同则两条都入账', async () => {
   db.close();
 });
 
+test('不误判重复：微信与支付宝同额同时间仍是两笔独立付款', async () => {
+  const db = await setup();
+  const { bridge } = makeBridge([
+    cap('c1', { provider: 'wechat', merchant: '' }),
+    cap('c2', { provider: 'alipay', merchant: '', occurredAtMs: T + 1000, createdAtMs: T + 1000 }),
+  ]);
+  const result = await syncCaptures(db, bridge, NOW);
+  expect(result.insertedTransactions).toBe(2);
+  expect(await listTransactions(db, {})).toHaveLength(2);
+  db.close();
+});
+
+test('跨渠道兜底：银行短信与已自动入账的微信付款同笔时标记 duplicate', async () => {
+  const db = await setup();
+  const { bridge } = makeBridge([
+    cap('c-wechat', { provider: 'wechat', merchant: '美团', externalId: 'T1' }),
+    cap('sms-1', {
+      source: 'sms', channels: 'sms', provider: 'bank', confidence: 'low', policy: 'confirm',
+      merchant: '', externalId: '', occurredAtMs: T + 8_000, createdAtMs: T + 8_000,
+    }),
+  ]);
+  const result = await syncCaptures(db, bridge, NOW);
+  expect(result.insertedTransactions).toBe(1);
+  expect(await getAutoCapture(db, 'sms-1')).toMatchObject({ status: 'duplicate', transaction_ref: null });
+  expect(await listTransactions(db, {})).toHaveLength(1);
+  expect(await countPendingCaptures(db)).toBe(0);
+  db.close();
+});
+
 test('不误判重复：具体商户不同则两条都入账', async () => {
   const db = await setup();
   const { bridge } = makeBridge([
@@ -247,7 +277,7 @@ test('clearDeviceAutoCaptures 清空镜像与原生队列，可选重置偏好',
   const db = await setup();
   await insertAutoCapture(db, {
     id: 'c1', source: 'notification', channels: 'notification', provider: 'wechat', confidence: 'low',
-    policy: 'confirm', status: 'pending', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
+    policy: 'confirm', status: 'pending', direction: 'expense', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
     external_id: '', raw_text: '', transaction_ref: null, created_at_ms: T, updated_at_ms: T,
   });
   const { bridge, clearCaptures, resetPreferences } = makeBridge([]);
@@ -258,7 +288,7 @@ test('clearDeviceAutoCaptures 清空镜像与原生队列，可选重置偏好',
 
   await insertAutoCapture(db, {
     id: 'c2', source: 'notification', channels: 'notification', provider: 'wechat', confidence: 'low',
-    policy: 'confirm', status: 'pending', amount_cents: 100, merchant: '', occurred_at_ms: T,
+    policy: 'confirm', status: 'pending', direction: 'expense', amount_cents: 100, merchant: '', occurred_at_ms: T,
     external_id: '', raw_text: '', transaction_ref: null, created_at_ms: T, updated_at_ms: T,
   });
   await clearDeviceAutoCaptures(db, bridge);
@@ -279,7 +309,7 @@ test('清原生队列失败时不清镜像，避免误以为已清空', async ()
   const db = await setup();
   await insertAutoCapture(db, {
     id: 'c1', source: 'notification', channels: 'notification', provider: 'wechat', confidence: 'low',
-    policy: 'confirm', status: 'pending', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
+    policy: 'confirm', status: 'pending', direction: 'expense', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
     external_id: '', raw_text: '', transaction_ref: null, created_at_ms: T, updated_at_ms: T,
   });
   const { bridge, clearCaptures } = makeBridge([]);
@@ -338,7 +368,7 @@ test('clearNativeAutoCaptures 只清原生队列并可选重置偏好，不删�
   const db = await setup();
   await insertAutoCapture(db, {
     id: 'c1', source: 'notification', channels: 'notification', provider: 'wechat', confidence: 'low',
-    policy: 'confirm', status: 'pending', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
+    policy: 'confirm', status: 'pending', direction: 'expense', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
     external_id: '', raw_text: '', transaction_ref: null, created_at_ms: T, updated_at_ms: T,
   });
   const { bridge, clearCaptures, resetPreferences } = makeBridge([]);
@@ -346,5 +376,45 @@ test('clearNativeAutoCaptures 只清原生队列并可选重置偏好，不删�
   expect(await db.getAllAsync('SELECT id FROM auto_captures')).toHaveLength(1);
   expect(clearCaptures).toHaveBeenCalledTimes(1);
   expect(resetPreferences).toHaveBeenCalledTimes(1);
+  db.close();
+});
+
+test('高置信收入自动入账并按红包/其他收入分类', async () => {
+  const db = await setup();
+  const { bridge } = makeBridge([
+    cap('r1', { source: 'accessibility', direction: 'income', amountCents: 520, merchant: '红包', rawText: '红包 已领取 已存入零钱', confidence: 'high', policy: 'auto' }),
+    cap('r2', { source: 'accessibility', direction: 'income', amountCents: 20000, merchant: '李四', rawText: '已收钱 来自 李四', confidence: 'high', policy: 'auto', occurredAtMs: T + 1000, createdAtMs: T + 1000 }),
+  ]);
+  const result = await syncCaptures(db, bridge, NOW);
+  expect(result.insertedTransactions).toBe(2);
+  const rows = await listTransactions(db, {});
+  expect(rows.find((r) => r.note === '红包')).toMatchObject({ type: 'income', category_id: 'inc-redpacket', amount_cents: 520 });
+  expect(rows.find((r) => r.note === '李四')).toMatchObject({ type: 'income', category_id: 'inc-other', amount_cents: 20000 });
+  expect(await getAutoCapture(db, 'r1')).toMatchObject({ direction: 'income', status: 'imported' });
+  db.close();
+});
+
+test('低置信收入进入待确认', async () => {
+  const db = await setup();
+  const { bridge } = makeBridge([
+    cap('r1', { source: 'notification', channels: 'notification', direction: 'income', confidence: 'low', policy: 'confirm', merchant: '', rawText: '收款到账 ¥5.20' }),
+  ]);
+  const result = await syncCaptures(db, bridge, NOW);
+  expect(result).toEqual({ insertedTransactions: 0, changed: true });
+  expect(await getAutoCapture(db, 'r1')).toMatchObject({ status: 'pending', direction: 'income' });
+  expect(await listTransactions(db, {})).toHaveLength(0);
+  db.close();
+});
+
+test('同额同时间的收入与支出各自入账，不互判重复', async () => {
+  const db = await setup();
+  const { bridge } = makeBridge([
+    cap('e1', { provider: 'wechat', direction: 'expense', amountCents: 520, merchant: '美团' }),
+    cap('r1', { provider: 'wechat', direction: 'income', amountCents: 520, merchant: '红包', source: 'accessibility', occurredAtMs: T + 1000, createdAtMs: T + 1000 }),
+  ]);
+  const result = await syncCaptures(db, bridge, NOW);
+  expect(result.insertedTransactions).toBe(2);
+  const rows = await listTransactions(db, {});
+  expect(rows.map((r) => r.type).sort()).toEqual(['expense', 'income']);
   db.close();
 });

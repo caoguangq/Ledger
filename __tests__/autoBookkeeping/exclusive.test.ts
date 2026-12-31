@@ -20,7 +20,7 @@ const NOW = '2026-12-25T10:00:00Z';
 function captureRow(): AutoCapture {
   return {
     id: 'cap-1', source: 'notification', channels: 'notification', provider: 'wechat', confidence: 'low',
-    policy: 'confirm', status: 'pending', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
+    policy: 'confirm', status: 'pending', direction: 'expense', amount_cents: 2850, merchant: '美团', occurred_at_ms: T,
     external_id: '', raw_text: '', transaction_ref: null, created_at_ms: T, updated_at_ms: T,
   };
 }
@@ -28,7 +28,7 @@ function captureRow(): AutoCapture {
 function nativeHigh(): NativeCapture {
   return {
     id: 'sync-1', source: 'accessibility', channels: 'accessibility', provider: 'wechat', confidence: 'high',
-    policy: 'auto', amountCents: 2850, merchant: '美团', occurredAtMs: T, externalId: '', rawText: '',
+    policy: 'auto', direction: 'expense', amountCents: 2850, merchant: '美团', occurredAtMs: T, externalId: '', rawText: '',
     createdAtMs: T, updatedAtMs: T,
   };
 }

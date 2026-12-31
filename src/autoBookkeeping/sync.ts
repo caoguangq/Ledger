@@ -60,13 +60,14 @@ async function runSync(
   return { insertedTransactions, changed };
 }
 
-function toIdentity(capture: Pick<AutoCapture, 'provider' | 'amount_cents' | 'occurred_at_ms' | 'external_id' | 'merchant'>): PaymentIdentity {
+function toIdentity(capture: Pick<AutoCapture, 'provider' | 'amount_cents' | 'occurred_at_ms' | 'external_id' | 'merchant' | 'direction'>): PaymentIdentity {
   return {
     provider: capture.provider,
     amountCents: capture.amount_cents,
     occurredAtMs: capture.occurred_at_ms,
     externalId: capture.external_id,
     merchant: capture.merchant,
+    direction: capture.direction,
   };
 }
 
@@ -77,6 +78,7 @@ function toIncomingIdentity(capture: NativeCapture): PaymentIdentity {
     occurredAtMs: capture.occurredAtMs,
     externalId: capture.externalId,
     merchant: capture.merchant,
+    direction: capture.direction,
   };
 }
 
@@ -86,7 +88,7 @@ async function findDuplicate(db: DB, capture: NativeCapture): Promise<AutoCaptur
   for (const row of rows) {
     if (row.id === capture.id) continue;
     if (row.status !== 'imported' && row.status !== 'confirmed') continue;
-    if (row.provider !== capture.provider || row.amount_cents !== capture.amountCents) continue;
+    if (row.amount_cents !== capture.amountCents) continue;
     if (Math.abs(row.occurred_at_ms - capture.occurredAtMs) > MATCH_WINDOW_MS) continue;
     if (isSamePayment(toIdentity(row), incoming)) return row;
   }
@@ -94,11 +96,13 @@ async function findDuplicate(db: DB, capture: NativeCapture): Promise<AutoCaptur
 }
 
 async function pickCategoryId(db: DB, capture: NativeCapture): Promise<string | null> {
-  const categories = await listCategories(db, 'expense');
+  const type = capture.direction;
+  const categories = await listCategories(db, type);
   if (categories.length === 0) return null;
-  const suggested = suggestCategoryId(capture.merchant, capture.rawText);
+  const suggested = suggestCategoryId(capture.merchant, capture.rawText, capture.direction);
   if (categories.some((c) => c.id === suggested)) return suggested;
-  if (categories.some((c) => c.id === 'exp-other')) return 'exp-other';
+  const fallback = type === 'income' ? 'inc-other' : 'exp-other';
+  if (categories.some((c) => c.id === fallback)) return fallback;
   return categories[0].id;
 }
 
@@ -111,6 +115,7 @@ function mirrorRow(capture: NativeCapture, status: AutoCapture['status'], transa
     confidence: capture.confidence,
     policy: capture.policy,
     status,
+    direction: capture.direction,
     amount_cents: capture.amountCents,
     merchant: capture.merchant,
     occurred_at_ms: capture.occurredAtMs,
@@ -129,6 +134,7 @@ function sourceChanged(existing: AutoCapture, capture: NativeCapture): boolean {
     existing.provider !== capture.provider ||
     existing.confidence !== capture.confidence ||
     existing.policy !== capture.policy ||
+    existing.direction !== capture.direction ||
     existing.amount_cents !== capture.amountCents ||
     existing.merchant !== capture.merchant ||
     existing.occurred_at_ms !== capture.occurredAtMs ||
@@ -147,7 +153,7 @@ async function insertAutoTransaction(
   const transactionId = newId();
   await insertTransaction(db, {
     id: transactionId,
-    type: 'expense',
+    type: capture.direction,
     amount_cents: capture.amountCents,
     category_id: categoryId,
     note: captureNote(capture.merchant, capture.provider),
@@ -190,6 +196,7 @@ async function applyCapture(db: DB, capture: NativeCapture, now: string): Promis
       provider: capture.provider,
       confidence: capture.confidence,
       policy: capture.policy as CapturePolicy,
+      direction: capture.direction,
       amount_cents: capture.amountCents,
       merchant: capture.merchant,
       occurred_at_ms: capture.occurredAtMs,
